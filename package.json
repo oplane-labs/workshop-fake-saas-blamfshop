@@ -1,0 +1,23 @@
+{
+  "name": "mock-saas",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "APP_ENV=local vite",
+    "build": "vite build",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "test": "APP_ENV=local bun test"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.8",
+    "hono": "^4.13.18"
+  },
+  "devDependencies": {
+    "@hono/vite-dev-server": "^0.26.1",
+    "@types/bun": "^1.4.4",
+    "@types/node": "24",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8"
+  }
+}
