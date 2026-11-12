@@ -3,13 +3,18 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "db": "docker compose up -d",
+    "seed": "APP_ENV=local bun scripts/seed.ts",
     "dev": "APP_ENV=local vite",
     "build": "vite build",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
-    "test": "APP_ENV=local bun test"
+    "test": "APP_ENV=local TABLE_NAME=mock-saas-test bun test",
+    "crop-assets": "bun scripts/crop-assets.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1167.0",
+    "@aws-sdk/lib-dynamodb": "^3.1167.0",
     "@hono/node-server": "^2.1.8",
     "hono": "^4.13.18"
   },
@@ -17,6 +22,7 @@
     "@hono/vite-dev-server": "^0.26.1",
     "@types/bun": "^1.4.4",
     "@types/node": "24",
+    "sharp": "^0.35.5",
     "typescript": "^7.0.2",
     "vite": "^8.3.8"
   }

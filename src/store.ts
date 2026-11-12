@@ -1,50 +1,95 @@
-import * as seed from './seed-data.ts'
+import { ConditionalCheckFailedException, DynamoDBClient } from '@aws-sdk/client-dynamodb'
+import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
+import { config, isLocal } from './config.ts'
 import type { ApiKey, Order, Product, Tenant } from './types.ts'
 
-export interface Store {
-  listTenants(): Promise<Tenant[]>
-  getTenant(tenantId: string): Promise<Tenant | undefined>
-  listProducts(tenantId: string): Promise<Product[]>
-  getProduct(tenantId: string, productId: string): Promise<Product | undefined>
-  setStock(tenantId: string, productId: string, stock: number): Promise<Product | undefined>
-  listOrders(tenantId: string): Promise<Order[]>
-  getOrder(tenantId: string, orderId: string): Promise<Order | undefined>
-  putApiKey(key: ApiKey): Promise<void>
-  listApiKeys(tenantId: string): Promise<ApiKey[]>
-  revokeApiKey(tenantId: string, keyId: string): Promise<void>
-  findApiKeyByHash(hash: string): Promise<ApiKey | undefined>
-  touchApiKey(tenantId: string, keyId: string): Promise<void>
+// Single table. Tenants live under PK=TENANT; everything tenant-owned under PK=T#<tenantId>,
+// so every read of tenant data is a key lookup scoped by the tenant that the caller resolved.
+export const HASH_INDEX = 'byHash'
+
+const ddb = DynamoDBDocumentClient.from(
+  new DynamoDBClient({
+    region: config.region,
+    endpoint: config.dynamoEndpoint,
+    ...(isLocal && { credentials: { accessKeyId: 'local', secretAccessKey: 'local' } }),
+  }),
+  { marshallOptions: { removeUndefinedValues: true } },
+)
+const TableName = config.tableName
+
+const tenantPk = (tenantId: string) => `T#${tenantId}`
+const strip = <T>(item: Record<string, unknown> | undefined) => {
+  if (!item) return undefined
+  const { PK, SK, ...rest } = item
+  return rest as T
 }
 
-export function memoryStore(): Store {
-  const tenants = structuredClone(seed.tenants)
-  const products = structuredClone(seed.products)
-  const orders = structuredClone(seed.orders)
-  const keys: ApiKey[] = []
-  const findKey = (tenantId: string, id: string) => keys.find((k) => k.tenantId === tenantId && k.id === id)
+async function query<T>(pk: string, skPrefix?: string) {
+  const res = await ddb.send(
+    new QueryCommand({
+      TableName,
+      KeyConditionExpression: skPrefix ? 'PK = :pk AND begins_with(SK, :sk)' : 'PK = :pk',
+      ExpressionAttributeValues: { ':pk': pk, ...(skPrefix && { ':sk': skPrefix }) },
+    }),
+  )
+  return (res.Items ?? []).map((i) => strip<T>(i)!)
+}
 
-  return {
-    listTenants: async () => tenants,
-    getTenant: async (tenantId) => tenants.find((t) => t.id === tenantId),
-    listProducts: async (tenantId) => products.filter((p) => p.tenantId === tenantId),
-    getProduct: async (tenantId, id) => products.find((p) => p.tenantId === tenantId && p.id === id),
-    async setStock(tenantId, id, stock) {
-      const p = products.find((p) => p.tenantId === tenantId && p.id === id)
-      if (p) p.stock = stock
-      return p
-    },
-    listOrders: async (tenantId) => orders.filter((o) => o.tenantId === tenantId),
-    getOrder: async (tenantId, id) => orders.find((o) => o.tenantId === tenantId && o.id === id),
-    putApiKey: async (key) => void keys.push(key),
-    listApiKeys: async (tenantId) => keys.filter((k) => k.tenantId === tenantId),
-    async revokeApiKey(tenantId, id) {
-      const k = findKey(tenantId, id)
-      if (k && !k.revokedAt) k.revokedAt = new Date().toISOString()
-    },
-    findApiKeyByHash: async (hash) => keys.find((k) => k.hash === hash),
-    async touchApiKey(tenantId, id) {
-      const k = findKey(tenantId, id)
-      if (k) k.lastUsedAt = new Date().toISOString()
-    },
+const get = async <T>(PK: string, SK: string) =>
+  strip<T>((await ddb.send(new GetCommand({ TableName, Key: { PK, SK }, ConsistentRead: true }))).Item)
+
+async function updateExisting<T>(PK: string, SK: string, set: string, values: Record<string, unknown>, extraCondition = '') {
+  try {
+    const res = await ddb.send(
+      new UpdateCommand({
+        TableName,
+        Key: { PK, SK },
+        UpdateExpression: `SET ${set}`,
+        ConditionExpression: `attribute_exists(PK)${extraCondition}`,
+        ExpressionAttributeValues: values,
+        ReturnValues: 'ALL_NEW',
+      }),
+    )
+    return strip<T>(res.Attributes)
+  } catch (err) {
+    if (err instanceof ConditionalCheckFailedException) return undefined
+    throw err
   }
 }
+
+export const tenantItem = (t: Tenant) => ({ PK: 'TENANT', SK: t.id, ...t })
+export const productItem = (p: Product) => ({ PK: tenantPk(p.tenantId), SK: `PRODUCT#${p.id}`, ...p })
+export const orderItem = (o: Order) => ({ PK: tenantPk(o.tenantId), SK: `ORDER#${o.id}`, ...o })
+const keyItem = (k: ApiKey) => ({ PK: tenantPk(k.tenantId), SK: `KEY#${k.id}`, ...k })
+
+export const store = {
+  listTenants: () => query<Tenant>('TENANT'),
+  getTenant: (tenantId: string) => get<Tenant>('TENANT', tenantId),
+  listProducts: (tenantId: string) => query<Product>(tenantPk(tenantId), 'PRODUCT#'),
+  getProduct: (tenantId: string, id: string) => get<Product>(tenantPk(tenantId), `PRODUCT#${id}`),
+  setStock: (tenantId: string, id: string, stock: number) =>
+    updateExisting<Product>(tenantPk(tenantId), `PRODUCT#${id}`, 'stock = :s', { ':s': stock }),
+  listOrders: (tenantId: string) => query<Order>(tenantPk(tenantId), 'ORDER#'),
+  getOrder: (tenantId: string, id: string) => get<Order>(tenantPk(tenantId), `ORDER#${id}`),
+
+  putApiKey: async (key: ApiKey) => {
+    await ddb.send(new PutCommand({ TableName, Item: keyItem(key) }))
+  },
+  listApiKeys: (tenantId: string) => query<ApiKey>(tenantPk(tenantId), 'KEY#'),
+  revokeApiKey: async (tenantId: string, id: string) => {
+    await updateExisting(tenantPk(tenantId), `KEY#${id}`, 'revokedAt = :now', { ':now': new Date().toISOString() }, ' AND attribute_not_exists(revokedAt)')
+  },
+  // The index is eventually consistent and only projects keys; re-read the item so a revocation applies immediately.
+  findApiKeyByHash: async (hash: string) => {
+    const res = await ddb.send(
+      new QueryCommand({ TableName, IndexName: HASH_INDEX, KeyConditionExpression: '#h = :h', ExpressionAttributeNames: { '#h': 'hash' }, ExpressionAttributeValues: { ':h': hash } }),
+    )
+    const hit = res.Items?.[0]
+    return hit && get<ApiKey>(hit.PK, hit.SK)
+  },
+  touchApiKey: async (tenantId: string, id: string) => {
+    await updateExisting(tenantPk(tenantId), `KEY#${id}`, 'lastUsedAt = :now', { ':now': new Date().toISOString() })
+  },
+}
+
+export { ddb }

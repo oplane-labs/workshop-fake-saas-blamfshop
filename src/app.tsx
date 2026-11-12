@@ -5,13 +5,13 @@ import { csrf } from 'hono/csrf'
 import { secureHeaders } from 'hono/secure-headers'
 import { requireAdmin, type AdminEnv } from './admin-auth.ts'
 import { isScope, issueApiKey, requireApiKey, requireScope, type ApiEnv } from './apikeys.ts'
-import { memoryStore } from './store.ts'
-import { AdminHomePage, AdminTenantPage, HomePage, KeyIssuedPage } from './views.tsx'
+import { store } from './store.ts'
+import { AdminHomePage, AdminTenantPage, HomePage, KeyIssuedPage, ShopPage } from './views.tsx'
 
-const store = memoryStore()
+const FEATURED = ['klompa', 'springkruka', 'ogonbank', 'blamfstol', 'skvalp', 'gunghast', 'puffbjorn', 'knabord', 'burkfolk', 'zebbla', 'flingskav', 'tapall']
 
 const api = new Hono<ApiEnv>()
-  .use(requireApiKey(store))
+  .use(requireApiKey)
   .get('/me', (c) => {
     const { tenantId, label, scopes } = c.var.apiKey
     return c.json({ tenantId, label, scopes })
@@ -84,7 +84,14 @@ const app = new Hono()
   .get('/', async (c) => {
     const tenants = await store.listTenants()
     const shops = await Promise.all(tenants.map(async (tenant) => ({ tenant, products: await store.listProducts(tenant.id) })))
-    return c.html(<HomePage shops={shops} />)
+    const all = shops.flatMap(({ tenant, products }) => products.map((p) => ({ p, shop: tenant.name })))
+    const featured = FEATURED.map((id) => all.find(({ p }) => p.id === id)).filter((f) => f !== undefined)
+    return c.html(<HomePage shops={shops} featured={featured} />)
+  })
+  .get('/shops/:tenantId', async (c) => {
+    const tenant = await store.getTenant(c.req.param('tenantId'))
+    if (!tenant) return c.notFound()
+    return c.html(<ShopPage tenant={tenant} products={await store.listProducts(tenant.id)} />)
   })
   .route('/admin', admin)
   .route('/api/v1', api)

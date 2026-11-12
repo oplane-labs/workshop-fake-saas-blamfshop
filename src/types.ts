@@ -8,9 +8,9 @@ export type Product = {
   tenantId: string
   id: string
   name: string
+  kind: string
   description: string
-  curse: string
-  hauntLevel: 1 | 2 | 3 | 4 | 5
+  image: string
   priceCents: number
   stock: number
 }
