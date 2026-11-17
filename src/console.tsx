@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { Hono } from 'hono'
 import { csrf } from 'hono/csrf'
 import { createMiddleware } from 'hono/factory'
@@ -39,15 +39,13 @@ function parseProduct(form: Record<string, unknown>): { input: ProductInput; err
   return { input, errors }
 }
 
-const slug = (name: string) =>
-  name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'product'
-
 // Never takes a tenant from the URL. The mounting app decides the tenant and sets it on the context.
 const tenantRoutes = new Hono<TenantEnv>()
   .get('/', async (c) => {
     const { tenant, base, account } = c.var
-    const [orders, keys] = await Promise.all([store.listOrders(tenant.id), store.listApiKeys(tenant.id)])
-    return c.html(<TenantPage account={account} tenant={tenant} base={base} orders={orders} keys={keys} />)
+    const [orders, keys, products] = await Promise.all([store.listOrders(tenant.id), store.listApiKeys(tenant.id), store.listProducts(tenant.id)])
+    const productNames = Object.fromEntries(products.map((p) => [p.id, p.name]))
+    return c.html(<TenantPage account={account} tenant={tenant} base={base} orders={orders} keys={keys} productNames={productNames} />)
   })
   .post('/keys', async (c) => {
     const { tenant, base, account } = c.var
@@ -74,7 +72,7 @@ const tenantRoutes = new Hono<TenantEnv>()
     const { tenant, base, account } = c.var
     const { input, errors } = parseProduct(await c.req.parseBody())
     if (errors.length) return c.html(<ProductFormPage account={account} tenant={tenant} base={base} images={productImages} values={input} errors={errors} />, 400)
-    const product = { ...input, tenantId: tenant.id, id: `${slug(input.name)}-${randomBytes(2).toString('hex')}` }
+    const product = { ...input, tenantId: tenant.id, id: randomUUID() }
     if (!(await store.createProduct(product))) return c.text('Product ID collision, try again', 409)
     return c.redirect(`${base}/products`, 303)
   })

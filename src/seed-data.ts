@@ -1,4 +1,16 @@
+import { createHash } from 'node:crypto'
 import type { Order, Product, Tenant } from './types.ts'
+
+// UUIDv5 so seeded products keep the same IDs across resets; runtime-created products use random UUIDs.
+const NAMESPACE = Buffer.from('6f1c2b9e4d7a4c3e9b8f0a1d2e3c4b5a', 'hex')
+
+export function seedProductId(tenantId: string, key: string) {
+  const b = createHash('sha1').update(NAMESPACE).update(`${tenantId}/${key}`).digest().subarray(0, 16)
+  b[6] = (b[6] & 0x0f) | 0x50
+  b[8] = (b[8] & 0x3f) | 0x80
+  const h = b.toString('hex')
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
+}
 
 export const tenants: Tenant[] = [
   { id: 'slumpa', name: 'Slümpa Seating', tagline: 'Seats that gave up, so you don’t have to.' },
@@ -14,12 +26,12 @@ export const accounts: SeedAccount[] = [
   { username: 'backoffice', role: 'backoffice', password: 'abc123' },
 ]
 
-type Row = [id: string, name: string, kind: string, description: string, price: number, stock: number]
+type Row = [key: string, name: string, kind: string, description: string, price: number, stock: number]
 
 const catalog = (tenantId: string, prefix: string, rows: Row[]): Product[] =>
-  rows.map(([id, name, kind, description, price, stock], i) => ({
+  rows.map(([key, name, kind, description, price, stock], i) => ({
     tenantId,
-    id,
+    id: seedProductId(tenantId, key),
     name,
     kind,
     description,
@@ -77,9 +89,17 @@ export const products: Product[] = [
   ]),
 ]
 
+export const featuredProductIds = (
+  [
+    ['slumpa', 'klompa'], ['wonkhem', 'springkruka'], ['fotterhus', 'ogonbank'], ['slumpa', 'blamfstol'],
+    ['wonkhem', 'skvalp'], ['fotterhus', 'gunghast'], ['slumpa', 'puffbjorn'], ['wonkhem', 'knabord'],
+    ['fotterhus', 'burkfolk'], ['slumpa', 'zebbla'], ['wonkhem', 'flingskav'], ['fotterhus', 'tapall'],
+  ] as const
+).map(([tenantId, key]) => seedProductId(tenantId, key))
+
 export const productImages = products.map((p) => p.image)
 
-const price = (tenantId: string, id: string) => products.find((p) => p.tenantId === tenantId && p.id === id)!.priceCents
+const price = (tenantId: string, key: string) => products.find((p) => p.id === seedProductId(tenantId, key))!.priceCents
 
 type OrderRow = [id: string, createdAt: string, name: string, email: string, address: string, items: [string, number][]]
 
@@ -89,8 +109,8 @@ const ordersFor = (tenantId: string, rows: OrderRow[]): Order[] =>
     id,
     createdAt,
     buyer: { name, email, address },
-    items: items.map(([productId, quantity]) => ({ productId, quantity })),
-    totalCents: items.reduce((sum, [productId, q]) => sum + price(tenantId, productId) * q, 0),
+    items: items.map(([key, quantity]) => ({ productId: seedProductId(tenantId, key), quantity })),
+    totalCents: items.reduce((sum, [key, q]) => sum + price(tenantId, key) * q, 0),
   }))
 
 export const orders: Order[] = [

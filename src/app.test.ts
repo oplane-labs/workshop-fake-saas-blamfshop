@@ -1,6 +1,11 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 import { loadSeedData, recreateLocalTable } from '../scripts/reset.ts'
 import app from './app.tsx'
+import { products, seedProductId } from './seed-data.ts'
+
+const KLOMPA = seedProductId('slumpa', 'klompa')
+const SKVALP = seedProductId('wonkhem', 'skvalp')
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 const origin = 'http://localhost'
 
@@ -35,6 +40,13 @@ async function issueKey(cookie: string, base: string, scopes: string[]) {
 
 const api = (key: string, path: string, init: RequestInit = {}) =>
   app.request(`/api/v1${path}`, { ...init, headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' } })
+
+test('seeded product IDs are unique, stable UUIDv5', () => {
+  const ids = products.map((p) => p.id)
+  expect(new Set(ids).size).toBe(ids.length)
+  expect(ids.every((id) => UUID.test(id) && id[14] === '5')).toBe(true)
+  expect(seedProductId('slumpa', 'klompa')).toBe(KLOMPA)
+})
 
 test('public pages render', async () => {
   for (const path of ['/', '/shops/fotterhus', '/login']) expect((await app.request(path)).status).toBe(200)
@@ -118,7 +130,10 @@ describe('product management', () => {
     const created = await m.post('/merchant/products', valid)
     expect(created.status).toBe(303)
     const list = await (await m.get('/merchant/products')).text()
-    const id = list.match(/products\/(grombla-[0-9a-f]{4})\/edit/)![1]
+    const ids = [...list.matchAll(/products\/([0-9a-f-]{36})\/edit/g)].map((m) => m[1])
+    const seeded = new Set(products.map((p) => p.id))
+    const id = ids.find((x) => !seeded.has(x))!
+    expect(id).toMatch(UUID)
     expect(await (await app.request('/shops/slumpa')).text()).toContain('GRÖMBLA')
 
     expect((await m.post(`/merchant/products/${id}`, { ...valid, price: '10', stock: '0' })).status).toBe(303)
@@ -138,9 +153,9 @@ describe('product management', () => {
 
   test('merchant cannot edit or delete another tenant product', async () => {
     const m = as((await login('wonkhem')).cookie)
-    expect((await m.get('/merchant/products/klompa/edit')).status).toBe(404)
-    expect((await m.post('/merchant/products/klompa', valid)).status).toBe(404)
-    await m.post('/merchant/products/klompa/delete')
+    expect((await m.get(`/merchant/products/${KLOMPA}/edit`)).status).toBe(404)
+    expect((await m.post(`/merchant/products/${KLOMPA}`, valid)).status).toBe(404)
+    await m.post(`/merchant/products/${KLOMPA}/delete`)
     expect(await (await app.request('/shops/slumpa')).text()).toContain('KLÖMPA')
   })
 
@@ -158,21 +173,21 @@ describe('integration API', () => {
     expect(products.length).toBe(9)
     expect(products.every((p: { tenantId: string }) => p.tenantId === 'slumpa')).toBe(true)
     expect((await api(key, '/orders/WH-2001')).status).toBe(404)
-    expect((await api(key, '/products/skvalp')).status).toBe(404)
+    expect((await api(key, `/products/${SKVALP}`)).status).toBe(404)
     expect((await api(key, '/orders/SL-1001')).status).toBe(200)
   })
 
   test('scopes are enforced', async () => {
     const key = await issueKey((await login('wonkhem')).cookie, '/merchant', ['products:read'])
     expect((await api(key, '/orders')).status).toBe(403)
-    expect((await api(key, '/products/skvalp', { method: 'PATCH', body: JSON.stringify({ stock: 1 }) })).status).toBe(403)
+    expect((await api(key, `/products/${SKVALP}`, { method: 'PATCH', body: JSON.stringify({ stock: 1 }) })).status).toBe(403)
   })
 
   test('stock update stays inside the tenant', async () => {
     const key = await issueKey((await login('wonkhem')).cookie, '/merchant', ['products:write'])
     const patch = (id: string) => api(key, `/products/${id}`, { method: 'PATCH', body: JSON.stringify({ stock: 3 }) })
-    expect((await patch('skvalp')).status).toBe(200)
-    expect((await patch('klompa')).status).toBe(404)
+    expect((await patch(SKVALP)).status).toBe(200)
+    expect((await patch(KLOMPA)).status).toBe(404)
   })
 
   test('revoked key is rejected', async () => {

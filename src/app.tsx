@@ -4,10 +4,10 @@ import { HTTPException } from 'hono/http-exception'
 import { secureHeaders } from 'hono/secure-headers'
 import { requireApiKey, requireScope, type ApiEnv } from './apikeys.ts'
 import { backoffice, login, merchant } from './console.tsx'
+import { featuredProductIds } from './seed-data.ts'
 import { store } from './store.ts'
 import { HomePage, ShopPage } from './views.tsx'
 
-const FEATURED = ['klompa', 'springkruka', 'ogonbank', 'blamfstol', 'skvalp', 'gunghast', 'puffbjorn', 'knabord', 'burkfolk', 'zebbla', 'flingskav', 'tapall']
 
 const api = new Hono<ApiEnv>()
   .use(requireApiKey)
@@ -47,7 +47,7 @@ const app = new Hono()
     const tenants = await store.listTenants()
     const shops = await Promise.all(tenants.map(async (tenant) => ({ tenant, products: await store.listProducts(tenant.id) })))
     const all = shops.flatMap(({ tenant, products }) => products.map((p) => ({ p, shop: tenant.name })))
-    const featured = FEATURED.map((id) => all.find(({ p }) => p.id === id)).filter((f) => f !== undefined)
+    const featured = featuredProductIds.map((id) => all.find(({ p }) => p.id === id)).filter((f) => f !== undefined)
     return c.html(<HomePage shops={shops} featured={featured} />)
   })
   .get('/shops/:tenantId', async (c) => {

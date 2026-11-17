@@ -321,7 +321,9 @@ const TenantHeader = ({ account, tenant, base, tab }: TenantCtx & { tab: 'overvi
   </>
 )
 
-export const TenantPage = ({ account, tenant, base, orders, keys }: TenantCtx & { orders: Order[]; keys: ApiKey[] }) => (
+type TenantPageProps = TenantCtx & { orders: Order[]; keys: ApiKey[]; productNames: Record<string, string> }
+
+export const TenantPage = ({ account, tenant, base, orders, keys, productNames }: TenantPageProps) => (
   <Console title={tenant.name} account={account}>
     <TenantHeader account={account} tenant={tenant} base={base} tab="overview" />
 
@@ -363,7 +365,7 @@ export const TenantPage = ({ account, tenant, base, orders, keys }: TenantCtx & 
           <td><code>{o.id}</code></td>
           <td>{o.createdAt}</td>
           <td>{o.buyer.name}<br />{o.buyer.email}<br />{o.buyer.address}</td>
-          <td>{o.items.map((i) => `${i.quantity}× ${i.productId}`).join(', ')}</td>
+          <td>{o.items.map((i) => `${i.quantity}× ${productNames[i.productId] ?? '(deleted product)'}`).join(', ')}</td>
           <td>{money(o.totalCents)}</td>
         </tr>
       ))}
