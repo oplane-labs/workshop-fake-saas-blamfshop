@@ -12,6 +12,7 @@ bun run build      # dist/ is the Lambda zip root
 ```
 
 - `/` public marketplace, `/shops/:tenantId` per merchant
+- `/signup` mock merchant onboarding with plan and card. Any 12–19 digit card number with a future `MM/YY` expiry and 3–4 digit CVC passes; only brand and last four digits are stored. Creates the tenant, account and billing record in one transaction and logs in.
 - `/login` merchant login. Demo accounts: `slumpa`, `wonkhem`, `fotterhus`, `backoffice`, all with password `abc123`.
 - `/merchant` a merchant's own console: orders, products, integration API keys. The tenant comes from the session; no route takes a tenant ID.
 - `/backoffice` all merchants; `/backoffice/tenants/:tenantId` operates any one of them. Backoffice role only.

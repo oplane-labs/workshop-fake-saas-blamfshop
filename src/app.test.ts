@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 import sharp from 'sharp'
 import { loadSeedData, recreateLocalTable } from '../scripts/reset.ts'
 import app from './app.tsx'
+import { store } from './store.ts'
 import { UPLOAD } from './images.ts'
 import { products, seedProductId } from './seed-data.ts'
 
@@ -231,6 +232,51 @@ describe('image uploads', () => {
     }
     const huge = new File([new Uint8Array(UPLOAD.maxBytes + 10)], 'big.png', { type: 'image/png' })
     expect((await multipart(cookie, '/merchant/products', huge)).status).toBeGreaterThanOrEqual(400)
+  })
+})
+
+describe('signup', () => {
+  const good = {
+    plan: 'merchant', shopName: 'Grömbla Goods', shopId: 'grombla', tagline: 'Things that hum.', email: 'owner@grombla.example',
+    password: 'hunter2hunter2', cardName: 'Gro Mbla', cardNumber: '1234 1234 1234 1234', expiry: '12/30', cvc: '123',
+  }
+  const post = (fields: Record<string, string>) => app.request('/signup', { method: 'POST', body: form(fields), headers: { origin } })
+
+  test('creates a shop, logs in and lists it in the marketplace', async () => {
+    const res = await post(good)
+    expect(res.status).toBe(303)
+    expect(res.headers.get('location')).toBe('/merchant')
+    const cookie = res.headers.get('set-cookie')!.split(';')[0]
+    const page = await (await as(cookie).get('/merchant')).text()
+    expect(page).toContain('Grömbla Goods')
+    expect(page).toContain('Card •••• 1234')
+    expect(await (await app.request('/')).text()).toContain('Grömbla Goods')
+    expect((await login('grombla', 'hunter2hunter2')).res.status).toBe(303)
+  })
+
+  test('never stores or echoes the card number and CVC', async () => {
+    const billing = await store.getBilling('grombla')
+    expect(billing).toMatchObject({ cardBrand: 'Card', cardLast4: '1234', plan: 'merchant' })
+    expect(JSON.stringify(billing)).not.toContain('1234123412341234')
+    const failed = await (await post({ ...good, shopId: 'x', cardNumber: '4111 1111 1111 1111', cvc: '987' })).text()
+    expect(failed).not.toContain('4111')
+    expect(failed).not.toContain('987')
+  })
+
+  test('taken shop IDs and usernames are rejected', async () => {
+    for (const shopId of ['grombla', 'slumpa', 'backoffice']) expect((await post({ ...good, shopId })).status).toBe(409)
+    expect(await store.getBilling('backoffice')).toBeUndefined()
+  })
+
+  test('bad input is rejected', async () => {
+    for (const bad of [{ cardNumber: '1234' }, { cardNumber: 'abcd abcd abcd abcd' }, { expiry: '01/20' }, { expiry: '13/30' }, { cvc: '12' }, { password: 'short' }, { shopId: 'Has Spaces' }, { email: 'nope' }, { plan: 'free-forever' }]) {
+      expect((await post({ ...good, shopId: 'fresh-shop', ...bad })).status).toBe(400)
+    }
+  })
+
+  test('cross-origin signup is rejected', async () => {
+    const res = await app.request('/signup', { method: 'POST', body: form({ ...good, shopId: 'csrf-shop' }), headers: { origin: 'https://evil.example' } })
+    expect(res.status).toBe(403)
   })
 })
 

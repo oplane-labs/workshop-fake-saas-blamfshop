@@ -1,3 +1,5 @@
+import type { PlanId } from './plans.ts'
+
 export type Tenant = {
   id: string
   name: string
@@ -8,6 +10,16 @@ export type Tenant = {
 export type Account =
   | { username: string; role: 'merchant'; tenantId: string; passwordHash: string }
   | { username: string; role: 'backoffice'; passwordHash: string }
+
+// Card details never reach storage: only what a payment provider would hand back after tokenizing.
+export type Billing = {
+  tenantId: string
+  plan: PlanId
+  cardBrand: string
+  cardLast4: string
+  email: string
+  createdAt: string
+}
 
 export type Product = {
   tenantId: string

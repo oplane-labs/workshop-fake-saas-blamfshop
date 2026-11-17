@@ -1,7 +1,7 @@
-import { ConditionalCheckFailedException, DynamoDBClient } from '@aws-sdk/client-dynamodb'
-import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
+import { ConditionalCheckFailedException, DynamoDBClient, TransactionCanceledException } from '@aws-sdk/client-dynamodb'
+import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { config, isLocal } from './config.ts'
-import type { Account, ApiKey, Order, Product, Tenant } from './types.ts'
+import type { Account, ApiKey, Billing, Order, Product, Tenant } from './types.ts'
 
 // Single table. Accounts live under PK=ACCOUNT, tenants under PK=TENANT; everything tenant-owned under PK=T#<tenantId>,
 // so every read of tenant data is a key lookup scoped by the tenant that the caller resolved.
@@ -75,6 +75,18 @@ const keyItem = (k: ApiKey) => ({ PK: tenantPk(k.tenantId), SK: `KEY#${k.id}`, .
 
 export const store = {
   getAccount: (username: string) => get<Account>('ACCOUNT', username),
+  // One transaction, so a taken shop ID or username never leaves a half-created shop behind.
+  createShop: async (tenant: Tenant, account: Account, billing: Billing) => {
+    const put = (Item: Record<string, unknown>) => ({ Put: { TableName, Item, ConditionExpression: 'attribute_not_exists(PK)' } })
+    try {
+      await ddb.send(new TransactWriteCommand({ TransactItems: [put(tenantItem(tenant)), put(accountItem(account)), put({ PK: tenantPk(tenant.id), SK: 'BILLING', ...billing })] }))
+      return true
+    } catch (err) {
+      if (err instanceof TransactionCanceledException) return false
+      throw err
+    }
+  },
+  getBilling: (tenantId: string) => get<Billing>(tenantPk(tenantId), 'BILLING'),
   listTenants: () => query<Tenant>('TENANT'),
   getTenant: (tenantId: string) => get<Tenant>('TENANT', tenantId),
   listProducts: (tenantId: string) => query<Product>(tenantPk(tenantId), 'PRODUCT#'),

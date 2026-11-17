@@ -76,9 +76,9 @@ async function saveProduct(c: Context<TenantEnv>, productId?: string) {
 const tenantRoutes = new Hono<TenantEnv>()
   .get('/', async (c) => {
     const { tenant, base, account } = c.var
-    const [orders, keys, products] = await Promise.all([store.listOrders(tenant.id), store.listApiKeys(tenant.id), store.listProducts(tenant.id)])
+    const [orders, keys, products, billing] = await Promise.all([store.listOrders(tenant.id), store.listApiKeys(tenant.id), store.listProducts(tenant.id), store.getBilling(tenant.id)])
     const productNames = Object.fromEntries(products.map((p) => [p.id, p.name]))
-    return c.html(<TenantPage account={account} tenant={tenant} base={base} orders={orders} keys={keys} productNames={productNames} />)
+    return c.html(<TenantPage account={account} tenant={tenant} base={base} orders={orders} keys={keys} productNames={productNames} billing={billing} />)
   })
   .post('/keys', smallBody, async (c) => {
     const { tenant, base, account } = c.var

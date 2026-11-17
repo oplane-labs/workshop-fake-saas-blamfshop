@@ -1,6 +1,7 @@
 import type { Child } from 'hono/jsx'
 import { UPLOAD_ACCEPT, UPLOAD_HINT } from './images.ts'
-import { SCOPES, type Account, type ApiKey, type Order, type Product, type Tenant } from './types.ts'
+import { PLANS } from './plans.ts'
+import { SCOPES, type Account, type ApiKey, type Billing, type Order, type Product, type Tenant } from './types.ts'
 
 const css = `
 @font-face { font-family: 'IBM Plex Sans'; font-weight: 400; font-display: swap; src: url(/fonts/ibm-plex-sans-latin-400-normal.woff2) format('woff2'); }
@@ -80,6 +81,10 @@ input[type=text], input[type=password] { font: inherit; padding: 8px 12px; borde
 .kind { color: var(--muted); font-size: 13px; }
 form.stack { display: flex; flex-direction: column; gap: 14px; max-width: 760px; }
 form.stack label { display: flex; flex-direction: column; gap: 4px; font-weight: 500; font-size: 14px; }
+.plan-pick { border: 1px solid var(--line); border-radius: 10px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 12px; }
+.plan-pick label { flex-direction: row !important; align-items: flex-start; gap: 8px !important; border: 1px solid var(--line); border-radius: 8px; padding: 12px; font-weight: 400 !important; }
+.plan-pick label:has(input:checked) { border-color: var(--accent); background: #fff6f5; }
+input[type=email] { font: inherit; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
 .picker { border: 1px solid var(--line); border-radius: 10px; display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; }
 .picker label { position: relative; cursor: pointer; }
 .picker input { position: absolute; opacity: 0; }
@@ -148,11 +153,6 @@ const services = [
   ['Logistics', 'Pick, pack and ship from our warehouses, including items that refuse to fit in boxes.', '2-day delivery in the EU'],
 ]
 
-const plans = [
-  ['Hobbyist', '€0', 'For one shop and a dream.', ['Up to 25 products', 'Payments and email', 'Community support']],
-  ['Merchant', '€49', 'Most shops start here.', ['Unlimited products', 'Telemetry dashboards', 'Logistics at member rates', 'Integration API access']],
-  ['Emporium', '€399', 'For brands with a warehouse and a lawyer.', ['Multiple storefronts', 'Dedicated account manager', 'Custom integrations', '99.95% uptime SLA']],
-] as const
 
 type Shop = { tenant: Tenant; products: Product[] }
 
@@ -165,7 +165,7 @@ export const HomePage = ({ shops, featured }: { shops: Shop[]; featured: { p: Pr
           <p>Blämforg is the marketplace for independent makers of sofas that slump, shelves that lean and pots that walk away. Buy something odd, or open a shop and sell to a few million people who like odd.</p>
           <div class="ctas">
             <a class="btn" href="#featured">Shop the catalog</a>
-            <a class="btn ghost" href="#sell">Open your shop</a>
+            <a class="btn ghost" href="/signup">Open your shop</a>
           </div>
         </div>
         <div class="collage">
@@ -227,13 +227,13 @@ export const HomePage = ({ shops, featured }: { shops: Shop[]; featured: { p: Pr
           <div><b>99.95%</b><span>uptime</span></div>
         </div>
         <div class="plans">
-          {plans.map(([name, price, blurb, features], i) => (
+          {PLANS.map((plan, i) => (
             <div class={i === 1 ? 'plan featured' : 'plan'}>
-              <strong>{name}</strong>
-              <span class="amount">{price}<small style="font-size:15px;font-weight:400"> /month</small></span>
-              <span>{blurb}</span>
-              <ul>{features.map((f) => <li>{f}</li>)}</ul>
-              <a class={i === 1 ? 'btn' : 'btn ghost'} href="mailto:merchants@blamforg.example?subject=Open%20a%20shop">Open your shop</a>
+              <strong>{plan.name}</strong>
+              <span class="amount">{plan.price}<small style="font-size:15px;font-weight:400"> /month</small></span>
+              <span>{plan.blurb}</span>
+              <ul>{plan.features.map((f) => <li>{f}</li>)}</ul>
+              <a class={i === 1 ? 'btn' : 'btn ghost'} href={`/signup?plan=${plan.id}`}>Open your shop</a>
             </div>
           ))}
         </div>
@@ -278,6 +278,56 @@ const Console = ({ title, account, children }: { title: string; account: Account
   </Layout>
 )
 
+export type SignupValues = { plan: string; shopName?: string; shopId?: string; tagline?: string; email?: string; cardName?: string; expiry?: string }
+
+export const SignupPage = ({ values, errors }: { values: SignupValues; errors?: string[] }) => (
+  <Layout title="Open your shop">
+    <section>
+      <div class="wrap" style="max-width:760px">
+        <h2>Open your shop</h2>
+        <p class="lead">Set up takes two minutes. Try any plan free for 14 days, cancel any time.</p>
+        {errors && <ul style="color:var(--accent);font-weight:600">{errors.map((e) => <li>{e}</li>)}</ul>}
+        <form class="stack" method="post" action="/signup" autocomplete="on">
+          <fieldset class="plan-pick">
+            <legend>Plan</legend>
+            {PLANS.map((p) => (
+              <label>
+                <input type="radio" name="plan" value={p.id} checked={values.plan === p.id} required />
+                <span><strong>{p.name}</strong> {p.price}/month<br /><span class="kind">{p.blurb}</span></span>
+              </label>
+            ))}
+          </fieldset>
+
+          <h3>Your shop</h3>
+          <label>Shop name <input type="text" name="shopName" value={values.shopName} required minlength={2} maxlength={40} placeholder="e.g. Grömbla Goods" /></label>
+          <label>
+            Shop ID <input type="text" name="shopId" value={values.shopId} required pattern="[a-z0-9-]{3,30}" maxlength={30} placeholder="e.g. grombla" autocomplete="username" />
+            <span class="kind">Used for your login and your shop address: blamforg/shops/&lt;shop-id&gt;. Lowercase letters, digits and dashes.</span>
+          </label>
+          <label>Tagline <input type="text" name="tagline" value={values.tagline} maxlength={80} placeholder="Optional" /></label>
+
+          <h3>Your account</h3>
+          <label>Email <input type="email" name="email" value={values.email} required maxlength={120} autocomplete="email" /></label>
+          <label>Password <input type="password" name="password" required minlength={8} maxlength={128} autocomplete="new-password" /><span class="kind">At least 8 characters.</span></label>
+
+          <h3>Payment</h3>
+          <p class="kind" style="margin:0">You won’t be charged until your trial ends. Payments are processed by Blämforg Pay; we only keep the last four digits.</p>
+          <label>Name on card <input type="text" name="cardName" value={values.cardName} required maxlength={80} autocomplete="cc-name" /></label>
+          <label>Card number <input type="text" name="cardNumber" required inputmode="numeric" autocomplete="cc-number" placeholder="1234 5678 9012 3456" maxlength={23} /></label>
+          <div style="display:flex;gap:16px">
+            <label>Expiry <input type="text" name="expiry" value={values.expiry} required inputmode="numeric" autocomplete="cc-exp" placeholder="MM/YY" maxlength={7} /></label>
+            <label>Security code <input type="text" name="cvc" required inputmode="numeric" autocomplete="cc-csc" placeholder="CVC" maxlength={4} /></label>
+          </div>
+          <div style="display:flex;gap:12px;align-items:center">
+            <button class="btn">Start free trial</button>
+            <span class="kind">Already selling? <a href="/login">Log in</a></span>
+          </div>
+        </form>
+      </div>
+    </section>
+  </Layout>
+)
+
 export const LoginPage = ({ error, username }: { error?: string; username?: string }) => (
   <Layout title="Merchant login">
     <section>
@@ -290,6 +340,7 @@ export const LoginPage = ({ error, username }: { error?: string; username?: stri
           <input type="password" name="password" placeholder="Password" required autocomplete="current-password" />
           <button class="btn">Log in</button>
         </form>
+        <p class="kind">New to Blämforg? <a href="/signup">Open your shop</a></p>
       </div>
     </section>
   </Layout>
@@ -322,11 +373,18 @@ const TenantHeader = ({ account, tenant, base, tab }: TenantCtx & { tab: 'overvi
   </>
 )
 
-type TenantPageProps = TenantCtx & { orders: Order[]; keys: ApiKey[]; productNames: Record<string, string> }
+type TenantPageProps = TenantCtx & { orders: Order[]; keys: ApiKey[]; productNames: Record<string, string>; billing?: Billing }
 
-export const TenantPage = ({ account, tenant, base, orders, keys, productNames }: TenantPageProps) => (
+export const TenantPage = ({ account, tenant, base, orders, keys, productNames, billing }: TenantPageProps) => (
   <Console title={tenant.name} account={account}>
     <TenantHeader account={account} tenant={tenant} base={base} tab="overview" />
+    {billing && (
+      <p>
+        <span class="pill">{PLANS.find((p) => p.id === billing.plan)?.name} plan</span>
+        <span class="pill">{billing.cardBrand} •••• {billing.cardLast4}</span>
+        <span class="pill">{billing.email}</span>
+      </p>
+    )}
 
     <h3>Integration API keys</h3>
     <table>

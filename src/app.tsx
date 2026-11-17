@@ -4,6 +4,7 @@ import { HTTPException } from 'hono/http-exception'
 import { secureHeaders } from 'hono/secure-headers'
 import { requireApiKey, requireScope, type ApiEnv } from './apikeys.ts'
 import { backoffice, login, merchant } from './console.tsx'
+import { signup } from './signup.tsx'
 import { featuredProductIds } from './seed-data.ts'
 import { store } from './store.ts'
 import { HomePage, ShopPage } from './views.tsx'
@@ -74,6 +75,7 @@ const app = new Hono()
     return c.html(<ShopPage tenant={tenant} products={await store.listProducts(tenant.id)} />)
   })
   .route('/', login)
+  .route('/', signup)
   .route('/merchant', merchant)
   .route('/backoffice', backoffice)
   .route('/api/v1', api)
