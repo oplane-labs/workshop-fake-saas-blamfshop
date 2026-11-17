@@ -5,7 +5,7 @@ Mock multi-tenant furniture marketplace. It exists as the target for a fictional
 ```sh
 bun install
 bun run db         # DynamoDB Local in Docker, in-memory
-bun run seed       # recreate local table and load src/seed-data.ts
+bun run reset      # back to the original state: recreate local table, load src/seed-data.ts
 bun run dev        # http://localhost:5173
 bun run test       # needs bun run db
 bun run build      # dist/ is the Lambda zip root

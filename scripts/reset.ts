@@ -1,5 +1,5 @@
 import { CreateTableCommand, DeleteTableCommand, ResourceNotFoundException, waitUntilTableExists } from '@aws-sdk/client-dynamodb'
-import { BatchWriteCommand } from '@aws-sdk/lib-dynamodb'
+import { BatchWriteCommand, ScanCommand, type BatchWriteCommandInput, type BatchWriteCommandOutput } from '@aws-sdk/lib-dynamodb'
 import { config, isLocal } from '../src/config.ts'
 import { hashPassword } from '../src/auth.ts'
 import { accounts, orders, products, tenants } from '../src/seed-data.ts'
@@ -35,14 +35,45 @@ export async function recreateLocalTable() {
 export async function loadSeedData() {
   const withHashes = await Promise.all(accounts.map(async ({ password, ...a }) => ({ ...a, passwordHash: await hashPassword(password) })))
   const items = [...withHashes.map(accountItem), ...tenants.map(tenantItem), ...products.map(productItem), ...orders.map(orderItem)]
-  for (let i = 0; i < items.length; i += 25) {
-    const batch = items.slice(i, i + 25).map((Item) => ({ PutRequest: { Item } }))
-    await ddb.send(new BatchWriteCommand({ RequestItems: { [TableName]: batch } }))
-  }
+  await batchWrite(items.map((Item) => ({ PutRequest: { Item } })))
   return items.length
 }
 
+type WriteRequests = NonNullable<BatchWriteCommandInput['RequestItems']>[string]
+
+async function batchWrite(requests: WriteRequests) {
+  for (let i = 0; i < requests.length; i += 25) {
+    let pending: WriteRequests | undefined = requests.slice(i, i + 25)
+    while (pending?.length) {
+      const res: BatchWriteCommandOutput = await ddb.send(new BatchWriteCommand({ RequestItems: { [TableName]: pending } }))
+      pending = res.UnprocessedItems?.[TableName]
+    }
+  }
+}
+
+// The deployed table belongs to the CDK stack, so we empty it instead of recreating it.
+async function wipeTable() {
+  let deleted = 0
+  let ExclusiveStartKey: Record<string, unknown> | undefined
+  do {
+    const page = await ddb.send(new ScanCommand({ TableName, ProjectionExpression: 'PK, SK', ExclusiveStartKey }))
+    await batchWrite((page.Items ?? []).map((Key) => ({ DeleteRequest: { Key } })))
+    deleted += page.Items?.length ?? 0
+    ExclusiveStartKey = page.LastEvaluatedKey
+  } while (ExclusiveStartKey)
+  return deleted
+}
+
 if (import.meta.main) {
-  if (isLocal) await recreateLocalTable()
-  console.log(`seeded ${await loadSeedData()} items into ${TableName}`)
+  if (isLocal) {
+    await recreateLocalTable()
+  } else {
+    const confirm = process.argv[process.argv.indexOf('--confirm') + 1]
+    if (!process.argv.includes('--confirm') || confirm !== TableName) {
+      console.error(`Refusing to wipe ${TableName}. Re-run with --confirm ${TableName}`)
+      process.exit(1)
+    }
+    console.log(`deleted ${await wipeTable()} items from ${TableName}`)
+  }
+  console.log(`reset ${TableName}: loaded ${await loadSeedData()} seed items`)
 }

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
-import { loadSeedData, recreateLocalTable } from '../scripts/seed.ts'
+import { loadSeedData, recreateLocalTable } from '../scripts/reset.ts'
 import app from './app.tsx'
 
 const origin = 'http://localhost'
@@ -107,6 +107,47 @@ describe('tenant separation in the console', () => {
     const slumpa = (await login('slumpa')).cookie
     await as(slumpa).post(`/merchant/keys/${keyId}/revoke`)
     expect((await api(key, '/products')).status).toBe(200)
+  })
+})
+
+describe('product management', () => {
+  const valid = { name: 'GRÖMBLA', kind: 'Armchair', description: 'Hums when sat on.', price: '199.50', stock: '5', image: '/products/a02.webp' }
+
+  test('create, edit and delete a product', async () => {
+    const m = as((await login('slumpa')).cookie)
+    const created = await m.post('/merchant/products', valid)
+    expect(created.status).toBe(303)
+    const list = await (await m.get('/merchant/products')).text()
+    const id = list.match(/products\/(grombla-[0-9a-f]{4})\/edit/)![1]
+    expect(await (await app.request('/shops/slumpa')).text()).toContain('GRÖMBLA')
+
+    expect((await m.post(`/merchant/products/${id}`, { ...valid, price: '10', stock: '0' })).status).toBe(303)
+    const edited = await (await m.get(`/merchant/products/${id}/edit`)).text()
+    expect(edited).toContain('value="10"')
+
+    expect((await m.post(`/merchant/products/${id}/delete`)).status).toBe(303)
+    expect((await m.get(`/merchant/products/${id}/edit`)).status).toBe(404)
+  })
+
+  test('invalid input is rejected', async () => {
+    const m = as((await login('slumpa')).cookie)
+    for (const bad of [{ name: '' }, { price: '' }, { price: '-1' }, { stock: '1.5' }, { image: 'https://evil.example/x.png' }]) {
+      expect((await m.post('/merchant/products', { ...valid, ...bad })).status).toBe(400)
+    }
+  })
+
+  test('merchant cannot edit or delete another tenant product', async () => {
+    const m = as((await login('wonkhem')).cookie)
+    expect((await m.get('/merchant/products/klompa/edit')).status).toBe(404)
+    expect((await m.post('/merchant/products/klompa', valid)).status).toBe(404)
+    await m.post('/merchant/products/klompa/delete')
+    expect(await (await app.request('/shops/slumpa')).text()).toContain('KLÖMPA')
+  })
+
+  test('backoffice manages any merchant catalog', async () => {
+    const b = as((await login('backoffice')).cookie)
+    expect((await b.post('/backoffice/tenants/fotterhus/products', { ...valid, name: 'OFFICEPLANT' })).status).toBe(303)
+    expect(await (await app.request('/shops/fotterhus')).text()).toContain('OFFICEPLANT')
   })
 })
 

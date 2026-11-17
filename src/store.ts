@@ -1,5 +1,5 @@
 import { ConditionalCheckFailedException, DynamoDBClient } from '@aws-sdk/client-dynamodb'
-import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
+import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { config, isLocal } from './config.ts'
 import type { Account, ApiKey, Order, Product, Tenant } from './types.ts'
 
@@ -33,6 +33,16 @@ async function query<T>(pk: string, skPrefix?: string) {
     }),
   )
   return (res.Items ?? []).map((i) => strip<T>(i)!)
+}
+
+async function conditionalPut(Item: Record<string, unknown>, ConditionExpression: string) {
+  try {
+    await ddb.send(new PutCommand({ TableName, Item, ConditionExpression }))
+    return true
+  } catch (err) {
+    if (err instanceof ConditionalCheckFailedException) return false
+    throw err
+  }
 }
 
 const get = async <T>(PK: string, SK: string) =>
@@ -71,6 +81,11 @@ export const store = {
   getProduct: (tenantId: string, id: string) => get<Product>(tenantPk(tenantId), `PRODUCT#${id}`),
   setStock: (tenantId: string, id: string, stock: number) =>
     updateExisting<Product>(tenantPk(tenantId), `PRODUCT#${id}`, 'stock = :s', { ':s': stock }),
+  createProduct: (p: Product) => conditionalPut(productItem(p), 'attribute_not_exists(PK)'),
+  replaceProduct: (p: Product) => conditionalPut(productItem(p), 'attribute_exists(PK)'),
+  deleteProduct: async (tenantId: string, id: string) => {
+    await ddb.send(new DeleteCommand({ TableName, Key: { PK: tenantPk(tenantId), SK: `PRODUCT#${id}` } }))
+  },
   listOrders: (tenantId: string) => query<Order>(tenantPk(tenantId), 'ORDER#'),
   getOrder: (tenantId: string, id: string) => get<Order>(tenantPk(tenantId), `ORDER#${id}`),
 

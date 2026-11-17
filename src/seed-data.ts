@@ -77,6 +77,8 @@ export const products: Product[] = [
   ]),
 ]
 
+export const productImages = products.map((p) => p.image)
+
 const price = (tenantId: string, id: string) => products.find((p) => p.tenantId === tenantId && p.id === id)!.priceCents
 
 type OrderRow = [id: string, createdAt: string, name: string, email: string, address: string, items: [string, number][]]

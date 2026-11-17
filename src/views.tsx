@@ -71,6 +71,18 @@ td, th { border-bottom: 1px solid var(--line); padding: 10px 8px; vertical-align
 .pill { background: var(--soft); border-radius: 999px; padding: 2px 10px; font-size: 13px; margin-right: 4px; }
 form.inline { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 input[type=text], input[type=password] { font: inherit; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--line); margin: 0 0 28px; }
+.tabs a { text-decoration: none; color: var(--muted); padding: 8px 0; font-weight: 500; }
+.tabs a.active { color: var(--ink); border-bottom: 2px solid var(--accent); }
+.kind { color: var(--muted); font-size: 13px; }
+form.stack { display: flex; flex-direction: column; gap: 14px; max-width: 760px; }
+form.stack label { display: flex; flex-direction: column; gap: 4px; font-weight: 500; font-size: 14px; }
+.picker { border: 1px solid var(--line); border-radius: 10px; display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; }
+.picker label { position: relative; cursor: pointer; }
+.picker input { position: absolute; opacity: 0; }
+.picker img { border-radius: 8px; border: 2px solid transparent; display: block; }
+.picker input:checked + img { border-color: var(--accent); }
+.picker input:focus-visible + img { outline: 2px solid var(--ink); }
 @media (max-width: 860px) { .hero .wrap, .shops, .services, .plans, .stats { grid-template-columns: 1fr; } .hero h1 { font-size: 40px; } }
 `
 
@@ -293,13 +305,23 @@ export const BackofficePage = ({ account, tenants }: { account: Account; tenants
   </Console>
 )
 
-type TenantPageProps = { account: Account; tenant: Tenant; base: string; products: Product[]; orders: Order[]; keys: ApiKey[] }
+type TenantCtx = { account: Account; tenant: Tenant; base: string }
 
-export const TenantPage = ({ account, tenant, base, products, orders, keys }: TenantPageProps) => (
-  <Console title={tenant.name} account={account}>
+const TenantHeader = ({ account, tenant, base, tab }: TenantCtx & { tab: 'overview' | 'products' }) => (
+  <>
     {account.role === 'backoffice' && <p><a href="/backoffice">← All merchants</a></p>}
     <h2>{tenant.name}</h2>
     <p class="lead">Tenant <code>{tenant.id}</code></p>
+    <nav class="tabs">
+      <a href={base} class={tab === 'overview' ? 'active' : ''}>Keys & orders</a>
+      <a href={`${base}/products`} class={tab === 'products' ? 'active' : ''}>Products</a>
+    </nav>
+  </>
+)
+
+export const TenantPage = ({ account, tenant, base, orders, keys }: TenantCtx & { orders: Order[]; keys: ApiKey[] }) => (
+  <Console title={tenant.name} account={account}>
+    <TenantHeader account={account} tenant={tenant} base={base} tab="overview" />
 
     <h3>Integration API keys</h3>
     <table>
@@ -345,17 +367,75 @@ export const TenantPage = ({ account, tenant, base, products, orders, keys }: Te
       ))}
     </table>
 
-    <h3>Products</h3>
+  </Console>
+)
+
+export const ProductsPage = ({ account, tenant, base, products }: TenantCtx & { products: Product[] }) => (
+  <Console title={`Products · ${tenant.name}`} account={account}>
+    <TenantHeader account={account} tenant={tenant} base={base} tab="products" />
+    <p><a class="btn small" href={`${base}/products/new`}>New product</a></p>
     <table>
-      <tr><th>ID</th><th>Name</th><th>Kind</th><th>Price</th><th>Stock</th></tr>
+      <tr><th></th><th>Name</th><th>Kind</th><th>Price</th><th>Stock</th><th>ID</th><th></th></tr>
       {products.map((p) => (
-        <tr><td><code>{p.id}</code></td><td>{p.name}</td><td>{p.kind}</td><td>{money(p.priceCents)}</td><td>{p.stock}</td></tr>
+        <tr>
+          <td><img src={p.image} alt="" width={56} height={56} style="border-radius:8px;border:1px solid var(--line)" /></td>
+          <td><strong>{p.name}</strong><br /><span class="kind">{p.description}</span></td>
+          <td>{p.kind}</td>
+          <td>{money(p.priceCents)}</td>
+          <td>{p.stock}</td>
+          <td><code>{p.id}</code></td>
+          <td>
+            <div style="display:flex;gap:8px;align-items:center">
+              <a class="btn ghost small" href={`${base}/products/${p.id}/edit`}>Edit</a>
+              <form method="post" action={`${base}/products/${p.id}/delete`} onsubmit="return confirm('Delete this product?')">
+                <button class="btn ghost small">Delete</button>
+              </form>
+            </div>
+          </td>
+        </tr>
       ))}
     </table>
   </Console>
 )
 
-type KeyIssuedProps = { account: Account; tenant: Tenant; base: string; apiKey: ApiKey; secret: string }
+type ProductFormProps = TenantCtx & {
+  images: string[]
+  productId?: string
+  values?: Omit<Product, 'tenantId' | 'id'>
+  errors?: string[]
+}
+
+export const ProductFormPage = ({ account, tenant, base, images, productId, values, errors }: ProductFormProps) => (
+  <Console title={productId ? 'Edit product' : 'New product'} account={account}>
+    <TenantHeader account={account} tenant={tenant} base={base} tab="products" />
+    <h3>{productId ? <>Edit <code>{productId}</code></> : 'New product'}</h3>
+    {errors && <ul style="color:var(--accent);font-weight:600">{errors.map((e) => <li>{e}</li>)}</ul>}
+    <form class="stack" method="post" action={productId ? `${base}/products/${productId}` : `${base}/products`}>
+      <label>Name <input type="text" name="name" value={values?.name} required maxlength={60} placeholder="e.g. GRÖMBLA" /></label>
+      <label>Kind <input type="text" name="kind" value={values?.kind} required maxlength={40} placeholder="e.g. Armchair" /></label>
+      <label>Description <input type="text" name="description" value={values?.description} maxlength={200} /></label>
+      <div style="display:flex;gap:16px">
+        <label>Price (EUR) <input type="text" inputmode="decimal" name="price" value={values && String(values.priceCents / 100)} required /></label>
+        <label>Stock <input type="text" inputmode="numeric" name="stock" value={values && String(values.stock)} required /></label>
+      </div>
+      <fieldset class="picker">
+        <legend>Image</legend>
+        {images.map((src) => (
+          <label>
+            <input type="radio" name="image" value={src} checked={values?.image === src} required />
+            <img src={src} alt="" width={88} height={88} loading="lazy" />
+          </label>
+        ))}
+      </fieldset>
+      <div style="display:flex;gap:12px">
+        <button class="btn">{productId ? 'Save changes' : 'Create product'}</button>
+        <a class="btn ghost" href={`${base}/products`}>Cancel</a>
+      </div>
+    </form>
+  </Console>
+)
+
+type KeyIssuedProps = TenantCtx & { apiKey: ApiKey; secret: string }
 
 export const KeyIssuedPage = ({ account, tenant, base, apiKey, secret }: KeyIssuedProps) => (
   <Console title="Key issued" account={account}>
