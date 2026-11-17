@@ -6,13 +6,15 @@ Mock multi-tenant furniture marketplace. It exists as the target for a fictional
 bun install
 bun run db         # DynamoDB Local in Docker, in-memory
 bun run seed       # recreate local table and load src/seed-data.ts
-bun run dev        # http://localhost:5173, APP_ENV=local skips the IdP
+bun run dev        # http://localhost:5173
 bun run test       # needs bun run db
 bun run build      # dist/ is the Lambda zip root
 ```
 
 - `/` public marketplace, `/shops/:tenantId` per merchant
-- `/admin` operator console: browse merchants, orders, issue and revoke integration API keys
+- `/login` merchant login. Demo accounts: `slumpa`, `wonkhem`, `fotterhus`, `backoffice`, all with password `abc123`.
+- `/merchant` a merchant's own console: orders, products, integration API keys. The tenant comes from the session; no route takes a tenant ID.
+- `/backoffice` all merchants; `/backoffice/tenants/:tenantId` operates any one of them. Backoffice role only.
 - `/api/v1` third-party API, `Authorization: Bearer blf_...`. The tenant comes from the key, never from the request.
   - `GET /me`
   - `GET /products`, `GET /products/:id` (`products:read`)

@@ -1,9 +1,9 @@
 import { ConditionalCheckFailedException, DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { config, isLocal } from './config.ts'
-import type { ApiKey, Order, Product, Tenant } from './types.ts'
+import type { Account, ApiKey, Order, Product, Tenant } from './types.ts'
 
-// Single table. Tenants live under PK=TENANT; everything tenant-owned under PK=T#<tenantId>,
+// Single table. Accounts live under PK=ACCOUNT, tenants under PK=TENANT; everything tenant-owned under PK=T#<tenantId>,
 // so every read of tenant data is a key lookup scoped by the tenant that the caller resolved.
 export const HASH_INDEX = 'byHash'
 
@@ -57,12 +57,14 @@ async function updateExisting<T>(PK: string, SK: string, set: string, values: Re
   }
 }
 
+export const accountItem = (a: Account) => ({ PK: 'ACCOUNT', SK: a.username, ...a })
 export const tenantItem = (t: Tenant) => ({ PK: 'TENANT', SK: t.id, ...t })
 export const productItem = (p: Product) => ({ PK: tenantPk(p.tenantId), SK: `PRODUCT#${p.id}`, ...p })
 export const orderItem = (o: Order) => ({ PK: tenantPk(o.tenantId), SK: `ORDER#${o.id}`, ...o })
 const keyItem = (k: ApiKey) => ({ PK: tenantPk(k.tenantId), SK: `KEY#${k.id}`, ...k })
 
 export const store = {
+  getAccount: (username: string) => get<Account>('ACCOUNT', username),
   listTenants: () => query<Tenant>('TENANT'),
   getTenant: (tenantId: string) => get<Tenant>('TENANT', tenantId),
   listProducts: (tenantId: string) => query<Product>(tenantPk(tenantId), 'PRODUCT#'),

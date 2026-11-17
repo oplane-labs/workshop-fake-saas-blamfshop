@@ -1,12 +1,11 @@
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { HTTPException } from 'hono/http-exception'
-import { csrf } from 'hono/csrf'
 import { secureHeaders } from 'hono/secure-headers'
-import { requireAdmin, type AdminEnv } from './admin-auth.ts'
-import { isScope, issueApiKey, requireApiKey, requireScope, type ApiEnv } from './apikeys.ts'
+import { requireApiKey, requireScope, type ApiEnv } from './apikeys.ts'
+import { backoffice, login, merchant } from './console.tsx'
 import { store } from './store.ts'
-import { AdminHomePage, AdminTenantPage, HomePage, KeyIssuedPage, ShopPage } from './views.tsx'
+import { HomePage, ShopPage } from './views.tsx'
 
 const FEATURED = ['klompa', 'springkruka', 'ogonbank', 'blamfstol', 'skvalp', 'gunghast', 'puffbjorn', 'knabord', 'burkfolk', 'zebbla', 'flingskav', 'tapall']
 
@@ -40,43 +39,6 @@ const api = new Hono<ApiEnv>()
     return order ? c.json(order) : c.json({ error: 'not found' }, 404)
   })
 
-const admin = new Hono<AdminEnv>()
-  .use(requireAdmin, csrf())
-  .use(async (c, next) => {
-    await next()
-    c.header('Cache-Control', 'no-store')
-  })
-  .get('/', async (c) => c.html(<AdminHomePage user={c.var.adminUser} tenants={await store.listTenants()} />))
-  .get('/tenants/:tenantId', async (c) => {
-    const tenantId = c.req.param('tenantId')
-    const tenant = await store.getTenant(tenantId)
-    if (!tenant) return c.notFound()
-    const [products, orders, keys] = await Promise.all([
-      store.listProducts(tenantId),
-      store.listOrders(tenantId),
-      store.listApiKeys(tenantId),
-    ])
-    return c.html(<AdminTenantPage tenant={tenant} products={products} orders={orders} keys={keys} />)
-  })
-  .post('/tenants/:tenantId/keys', async (c) => {
-    const tenant = await store.getTenant(c.req.param('tenantId'))
-    if (!tenant) return c.notFound()
-    const form = await c.req.parseBody({ all: true })
-    const label = String(form.label ?? '').trim()
-    const scopes = [form.scopes ?? []].flat().map(String)
-    if (!label || label.length > 64 || !scopes.length || !scopes.every(isScope)) {
-      return c.text('Label (1-64 chars) and at least one valid scope are required', 400)
-    }
-    const { key, secret } = issueApiKey(tenant.id, label, scopes, c.var.adminUser)
-    await store.putApiKey(key)
-    return c.html(<KeyIssuedPage tenant={tenant} apiKey={key} secret={secret} />)
-  })
-  .post('/tenants/:tenantId/keys/:keyId/revoke', async (c) => {
-    const tenantId = c.req.param('tenantId')
-    await store.revokeApiKey(tenantId, c.req.param('keyId'))
-    return c.redirect(`/admin/tenants/${encodeURIComponent(tenantId)}`, 303)
-  })
-
 const app = new Hono()
   .use(secureHeaders())
   .use(bodyLimit({ maxSize: 64 * 1024 }))
@@ -93,7 +55,9 @@ const app = new Hono()
     if (!tenant) return c.notFound()
     return c.html(<ShopPage tenant={tenant} products={await store.listProducts(tenant.id)} />)
   })
-  .route('/admin', admin)
+  .route('/', login)
+  .route('/merchant', merchant)
+  .route('/backoffice', backoffice)
   .route('/api/v1', api)
 
 app.onError((err, c) => {

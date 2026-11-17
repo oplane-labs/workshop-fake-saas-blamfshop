@@ -6,6 +6,14 @@ export const tenants: Tenant[] = [
   { id: 'fotterhus', name: 'Fötterhus', tagline: 'Home goods that walk the extra mile.' },
 ]
 
+type SeedAccount = { username: string; password: string } & ({ role: 'merchant'; tenantId: string } | { role: 'backoffice' })
+
+// Demo credentials: every account logs in with its username and abc123.
+export const accounts: SeedAccount[] = [
+  ...tenants.map((t) => ({ username: t.id, role: 'merchant' as const, tenantId: t.id, password: 'abc123' })),
+  { username: 'backoffice', role: 'backoffice', password: 'abc123' },
+]
+
 type Row = [id: string, name: string, kind: string, description: string, price: number, stock: number]
 
 const catalog = (tenantId: string, prefix: string, rows: Row[]): Product[] =>

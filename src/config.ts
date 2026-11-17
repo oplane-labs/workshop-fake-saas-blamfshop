@@ -1,10 +1,11 @@
-// Fail closed: only an explicit APP_ENV=local enables the IdP bypass and DynamoDB Local.
+// Fail closed: only an explicit APP_ENV=local enables DynamoDB Local, a dev session secret and non-Secure cookies.
 export const isLocal = process.env.APP_ENV === 'local'
 
 export const config = {
   tableName: process.env.TABLE_NAME ?? (isLocal ? 'mock-saas' : required('TABLE_NAME')),
   dynamoEndpoint: isLocal ? (process.env.DYNAMODB_ENDPOINT ?? 'http://127.0.0.1:8000') : undefined,
   region: process.env.AWS_REGION ?? 'eu-north-1',
+  sessionSecret: process.env.SESSION_SECRET ?? (isLocal ? 'local-dev-session-secret-not-for-prod' : required('SESSION_SECRET')),
 }
 
 function required(name: string): never {

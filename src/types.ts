@@ -4,6 +4,11 @@ export type Tenant = {
   tagline: string
 }
 
+// Merchants act only on their own tenant; backoffice operates across all tenants.
+export type Account =
+  | { username: string; role: 'merchant'; tenantId: string; passwordHash: string }
+  | { username: string; role: 'backoffice'; passwordHash: string }
+
 export type Product = {
   tenantId: string
   id: string

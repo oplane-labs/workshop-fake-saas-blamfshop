@@ -1,4 +1,4 @@
-import { beforeAll, expect, test } from 'bun:test'
+import { beforeAll, describe, expect, test } from 'bun:test'
 import { loadSeedData, recreateLocalTable } from '../scripts/seed.ts'
 import app from './app.tsx'
 
@@ -9,69 +9,138 @@ beforeAll(async () => {
   await loadSeedData()
 })
 
-async function issueKey(tenantId: string, scopes: string[]) {
-  const body = new URLSearchParams({ label: 'test' })
-  scopes.forEach((s) => body.append('scopes', s))
-  const res = await app.request(`/admin/tenants/${tenantId}/keys`, { method: 'POST', body, headers: { origin } })
+const form = (fields: Record<string, string | string[]>) => {
+  const body = new URLSearchParams()
+  for (const [k, v] of Object.entries(fields)) [v].flat().forEach((x) => body.append(k, x))
+  return body
+}
+
+async function login(username: string, password = 'abc123') {
+  const res = await app.request('/login', { method: 'POST', body: form({ username, password }), headers: { origin } })
+  const cookie = res.headers.get('set-cookie')?.split(';')[0]
+  return { res, cookie: cookie ?? '' }
+}
+
+const as = (cookie: string) => ({
+  get: (path: string) => app.request(path, { headers: { cookie } }),
+  post: (path: string, fields: Record<string, string | string[]> = {}) =>
+    app.request(path, { method: 'POST', body: form(fields), headers: { cookie, origin } }),
+})
+
+async function issueKey(cookie: string, base: string, scopes: string[]) {
+  const res = await as(cookie).post(`${base}/keys`, { label: 'test', scopes })
   expect(res.status).toBe(200)
   return (await res.text()).match(/blf_[\w-]+/)![0]
 }
 
-const get = (path: string, key: string) => app.request(path, { headers: { authorization: `Bearer ${key}` } })
+const api = (key: string, path: string, init: RequestInit = {}) =>
+  app.request(`/api/v1${path}`, { ...init, headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' } })
 
-test('pages render', async () => {
-  for (const path of ['/', '/shops/fotterhus', '/admin', '/admin/tenants/slumpa']) {
-    expect((await app.request(path)).status).toBe(200)
-  }
+test('public pages render', async () => {
+  for (const path of ['/', '/shops/fotterhus', '/login']) expect((await app.request(path)).status).toBe(200)
 })
 
-test('key only sees its own tenant', async () => {
-  const key = await issueKey('slumpa', ['products:read', 'orders:read'])
-  const { products } = await (await get('/api/v1/products', key)).json()
-  expect(products.length).toBe(9)
-  expect(products.every((p: { tenantId: string }) => p.tenantId === 'slumpa')).toBe(true)
-  expect((await get('/api/v1/orders/WH-2001', key)).status).toBe(404)
-  expect((await get('/api/v1/products/skvalp', key)).status).toBe(404)
-  expect((await get('/api/v1/orders/SL-1001', key)).status).toBe(200)
-})
-
-test('scopes are enforced', async () => {
-  const key = await issueKey('wonkhem', ['products:read'])
-  expect((await get('/api/v1/orders', key)).status).toBe(403)
-  const patch = await app.request('/api/v1/products/skvalp', {
-    method: 'PATCH',
-    headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ stock: 1 }),
+describe('login', () => {
+  test('consoles require a session', async () => {
+    for (const path of ['/merchant', '/backoffice', '/backoffice/tenants/slumpa']) {
+      const res = await app.request(path)
+      expect(res.status).toBe(303)
+      expect(res.headers.get('location')).toBe('/login')
+    }
   })
-  expect(patch.status).toBe(403)
-})
 
-test('stock update stays inside the tenant', async () => {
-  const key = await issueKey('wonkhem', ['products:write'])
-  const patch = (id: string) =>
-    app.request(`/api/v1/products/${id}`, {
-      method: 'PATCH',
-      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ stock: 3 }),
-    })
-  expect((await patch('skvalp')).status).toBe(200)
-  expect((await patch('klompa')).status).toBe(404)
-})
-
-test('revoked key is rejected', async () => {
-  const key = await issueKey('fotterhus', ['products:read'])
-  expect((await get('/api/v1/products', key)).status).toBe(200)
-  const page = await (await app.request('/admin/tenants/fotterhus')).text()
-  const keyId = page.match(/keys\/([\w-]+)\/revoke/)![1]
-  await app.request(`/admin/tenants/fotterhus/keys/${keyId}/revoke`, { method: 'POST', headers: { origin } })
-  expect((await get('/api/v1/products', key)).status).toBe(401)
-})
-
-test('cross-origin admin form post is rejected', async () => {
-  const res = await app.request('/admin/tenants/slumpa/keys', {
-    method: 'POST',
-    body: new URLSearchParams({ label: 'evil', scopes: 'orders:read' }),
-    headers: { origin: 'https://evil.example' },
+  test('wrong password and unknown user are rejected the same way', async () => {
+    const wrong = await login('slumpa', 'nope')
+    const unknown = await login('nobody')
+    expect(wrong.res.status).toBe(401)
+    expect(unknown.res.status).toBe(401)
+    expect(wrong.cookie).toBe('')
   })
-  expect(res.status).toBe(403)
+
+  test('merchant lands on own console, backoffice on the merchant list', async () => {
+    expect((await login('slumpa')).res.headers.get('location')).toBe('/merchant')
+    expect((await login('backoffice')).res.headers.get('location')).toBe('/backoffice')
+  })
+
+  test('tampered session cookie is rejected', async () => {
+    const { cookie } = await login('slumpa')
+    const forged = cookie.replace('slumpa', 'backoffice')
+    expect((await as(forged).get('/backoffice')).status).toBe(303)
+  })
+
+  test('cross-origin login post is rejected', async () => {
+    const res = await app.request('/login', { method: 'POST', body: form({ username: 'slumpa', password: 'abc123' }), headers: { origin: 'https://evil.example' } })
+    expect(res.status).toBe(403)
+  })
+})
+
+describe('tenant separation in the console', () => {
+  test('merchant sees only own orders', async () => {
+    const { cookie } = await login('slumpa')
+    const page = await (await as(cookie).get('/merchant')).text()
+    expect(page).toContain('SL-1001')
+    expect(page).not.toContain('WH-2001')
+    expect(page).not.toContain('FH-3001')
+  })
+
+  test('merchant cannot reach backoffice routes', async () => {
+    const { cookie } = await login('slumpa')
+    expect((await as(cookie).get('/backoffice')).status).toBe(403)
+    expect((await as(cookie).get('/backoffice/tenants/wonkhem')).status).toBe(403)
+    expect((await as(cookie).post('/backoffice/tenants/wonkhem/keys', { label: 'x', scopes: 'orders:read' })).status).toBe(403)
+  })
+
+  test('backoffice can operate any merchant but has no merchant console', async () => {
+    const { cookie } = await login('backoffice')
+    const page = await (await as(cookie).get('/backoffice/tenants/wonkhem')).text()
+    expect(page).toContain('WH-2001')
+    expect((await as(cookie).get('/merchant')).status).toBe(403)
+    const key = await issueKey(cookie, '/backoffice/tenants/wonkhem', ['orders:read'])
+    expect((await (await api(key, '/me')).json()).tenantId).toBe('wonkhem')
+  })
+
+  test('merchant cannot revoke another tenant key', async () => {
+    const office = (await login('backoffice')).cookie
+    const key = await issueKey(office, '/backoffice/tenants/fotterhus', ['products:read'])
+    const page = await (await as(office).get('/backoffice/tenants/fotterhus')).text()
+    const keyId = page.match(/keys\/([\w-]+)\/revoke/)![1]
+    const slumpa = (await login('slumpa')).cookie
+    await as(slumpa).post(`/merchant/keys/${keyId}/revoke`)
+    expect((await api(key, '/products')).status).toBe(200)
+  })
+})
+
+describe('integration API', () => {
+  test('key only sees its own tenant', async () => {
+    const key = await issueKey((await login('slumpa')).cookie, '/merchant', ['products:read', 'orders:read'])
+    const { products } = await (await api(key, '/products')).json()
+    expect(products.length).toBe(9)
+    expect(products.every((p: { tenantId: string }) => p.tenantId === 'slumpa')).toBe(true)
+    expect((await api(key, '/orders/WH-2001')).status).toBe(404)
+    expect((await api(key, '/products/skvalp')).status).toBe(404)
+    expect((await api(key, '/orders/SL-1001')).status).toBe(200)
+  })
+
+  test('scopes are enforced', async () => {
+    const key = await issueKey((await login('wonkhem')).cookie, '/merchant', ['products:read'])
+    expect((await api(key, '/orders')).status).toBe(403)
+    expect((await api(key, '/products/skvalp', { method: 'PATCH', body: JSON.stringify({ stock: 1 }) })).status).toBe(403)
+  })
+
+  test('stock update stays inside the tenant', async () => {
+    const key = await issueKey((await login('wonkhem')).cookie, '/merchant', ['products:write'])
+    const patch = (id: string) => api(key, `/products/${id}`, { method: 'PATCH', body: JSON.stringify({ stock: 3 }) })
+    expect((await patch('skvalp')).status).toBe(200)
+    expect((await patch('klompa')).status).toBe(404)
+  })
+
+  test('revoked key is rejected', async () => {
+    const { cookie } = await login('fotterhus')
+    const key = await issueKey(cookie, '/merchant', ['products:read'])
+    expect((await api(key, '/products')).status).toBe(200)
+    const page = await (await as(cookie).get('/merchant')).text()
+    const ids = [...page.matchAll(/keys\/([\w-]+)\/revoke/g)].map((m) => m[1])
+    for (const id of ids) await as(cookie).post(`/merchant/keys/${id}/revoke`)
+    expect((await api(key, '/products')).status).toBe(401)
+  })
 })

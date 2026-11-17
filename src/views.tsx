@@ -1,5 +1,5 @@
 import type { Child } from 'hono/jsx'
-import { SCOPES, type ApiKey, type Order, type Product, type Tenant } from './types.ts'
+import { SCOPES, type Account, type ApiKey, type Order, type Product, type Tenant } from './types.ts'
 
 const css = `
 @font-face { font-family: 'IBM Plex Sans'; font-weight: 400; font-display: swap; src: url(/fonts/ibm-plex-sans-latin-400-normal.woff2) format('woff2'); }
@@ -70,7 +70,7 @@ td, th { border-bottom: 1px solid var(--line); padding: 10px 8px; vertical-align
 .secret { display: block; padding: 16px; background: var(--soft); border-radius: 10px; word-break: break-all; font-size: 15px; }
 .pill { background: var(--soft); border-radius: 999px; padding: 2px 10px; font-size: 13px; margin-right: 4px; }
 form.inline { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-input[type=text] { font: inherit; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
+input[type=text], input[type=password] { font: inherit; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
 @media (max-width: 860px) { .hero .wrap, .shops, .services, .plans, .stats { grid-template-columns: 1fr; } .hero h1 { font-size: 40px; } }
 `
 
@@ -93,7 +93,7 @@ const Layout = ({ title, children }: { title: string; children: Child }) => (
           <nav style="display:flex;gap:24px;flex:1">
             <a href="/#shops">Shops</a>
             <a href="/#sell">Sell on Blämforg</a>
-            <a class="right" href="/admin">Operator console</a>
+            <a class="right" href="/login">Merchant login</a>
           </nav>
         </div>
       </header>
@@ -247,32 +247,57 @@ export const ShopPage = ({ tenant, products }: Shop) => (
   </Layout>
 )
 
-const Admin = ({ title, children }: { title: string; children: Child }) => (
+const Console = ({ title, account, children }: { title: string; account: Account; children: Child }) => (
   <Layout title={title}>
     <section>
-      <div class="wrap">{children}</div>
+      <div class="wrap">
+        <form class="inline" method="post" action="/logout" style="justify-content:flex-end;margin-bottom:24px">
+          <span class="lead" style="margin:0">
+            Signed in as <code>{account.username}</code> ({account.role})
+          </span>
+          <button class="btn ghost small">Log out</button>
+        </form>
+        {children}
+      </div>
     </section>
   </Layout>
 )
 
-export const AdminHomePage = ({ user, tenants }: { user: string; tenants: Tenant[] }) => (
-  <Admin title="Operator console">
-    <h2>Operator console</h2>
-    <p class="lead">Signed in as {user}</p>
+export const LoginPage = ({ error, username }: { error?: string; username?: string }) => (
+  <Layout title="Merchant login">
+    <section>
+      <div class="wrap" style="max-width:420px">
+        <h2>Merchant login</h2>
+        <p class="lead">Manage your shop, orders and integrations.</p>
+        {error && <p style="color:var(--accent);font-weight:600">{error}</p>}
+        <form method="post" action="/login" style="display:flex;flex-direction:column;gap:12px">
+          <input type="text" name="username" placeholder="Shop ID" value={username} required autocomplete="username" />
+          <input type="password" name="password" placeholder="Password" required autocomplete="current-password" />
+          <button class="btn">Log in</button>
+        </form>
+      </div>
+    </section>
+  </Layout>
+)
+
+export const BackofficePage = ({ account, tenants }: { account: Account; tenants: Tenant[] }) => (
+  <Console title="Backoffice" account={account}>
+    <h2>Backoffice</h2>
+    <p class="lead">All merchants on Blämforg.</p>
     <table>
       <tr><th>Merchant</th><th>Tenant ID</th></tr>
       {tenants.map((t) => (
-        <tr><td><a href={`/admin/tenants/${t.id}`}>{t.name}</a></td><td><code>{t.id}</code></td></tr>
+        <tr><td><a href={`/backoffice/tenants/${t.id}`}>{t.name}</a></td><td><code>{t.id}</code></td></tr>
       ))}
     </table>
-  </Admin>
+  </Console>
 )
 
-type TenantPageProps = { tenant: Tenant; products: Product[]; orders: Order[]; keys: ApiKey[] }
+type TenantPageProps = { account: Account; tenant: Tenant; base: string; products: Product[]; orders: Order[]; keys: ApiKey[] }
 
-export const AdminTenantPage = ({ tenant, products, orders, keys }: TenantPageProps) => (
-  <Admin title={tenant.name}>
-    <p><a href="/admin">← All merchants</a></p>
+export const TenantPage = ({ account, tenant, base, products, orders, keys }: TenantPageProps) => (
+  <Console title={tenant.name} account={account}>
+    {account.role === 'backoffice' && <p><a href="/backoffice">← All merchants</a></p>}
     <h2>{tenant.name}</h2>
     <p class="lead">Tenant <code>{tenant.id}</code></p>
 
@@ -290,7 +315,7 @@ export const AdminTenantPage = ({ tenant, products, orders, keys }: TenantPagePr
             {k.revokedAt ? (
               `revoked ${k.revokedAt}`
             ) : (
-              <form method="post" action={`/admin/tenants/${tenant.id}/keys/${k.id}/revoke`}>
+              <form method="post" action={`${base}/keys/${k.id}/revoke`}>
                 <button class="btn ghost small">Revoke</button>
               </form>
             )}
@@ -298,7 +323,7 @@ export const AdminTenantPage = ({ tenant, products, orders, keys }: TenantPagePr
         </tr>
       ))}
     </table>
-    <form class="inline" method="post" action={`/admin/tenants/${tenant.id}/keys`}>
+    <form class="inline" method="post" action={`${base}/keys`}>
       <input type="text" name="label" placeholder="Integration name" required maxlength={64} />
       {SCOPES.map((s) => (
         <label><input type="checkbox" name="scopes" value={s} /> <code>{s}</code></label>
@@ -327,15 +352,17 @@ export const AdminTenantPage = ({ tenant, products, orders, keys }: TenantPagePr
         <tr><td><code>{p.id}</code></td><td>{p.name}</td><td>{p.kind}</td><td>{money(p.priceCents)}</td><td>{p.stock}</td></tr>
       ))}
     </table>
-  </Admin>
+  </Console>
 )
 
-export const KeyIssuedPage = ({ tenant, apiKey, secret }: { tenant: Tenant; apiKey: ApiKey; secret: string }) => (
-  <Admin title="Key issued">
+type KeyIssuedProps = { account: Account; tenant: Tenant; base: string; apiKey: ApiKey; secret: string }
+
+export const KeyIssuedPage = ({ account, tenant, base, apiKey, secret }: KeyIssuedProps) => (
+  <Console title="Key issued" account={account}>
     <h2>Key issued for {tenant.name}</h2>
     <p class="lead">Copy it now. Blämforg stores only a hash and cannot show it again.</p>
     <code class="secret">{secret}</code>
     <p>{apiKey.label} · {apiKey.scopes.map((s) => <span class="pill">{s}</span>)}</p>
-    <p><a href={`/admin/tenants/${tenant.id}`}>← Back to {tenant.name}</a></p>
-  </Admin>
+    <p><a href={base}>← Back to {tenant.name}</a></p>
+  </Console>
 )
