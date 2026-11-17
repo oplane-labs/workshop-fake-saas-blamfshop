@@ -20,7 +20,7 @@ header.top .wrap { display: flex; align-items: center; gap: 28px; height: 64px; 
 nav a { text-decoration: none; color: var(--muted); font-weight: 500; }
 nav a:hover { color: var(--ink); }
 nav .right { margin-left: auto; }
-.btn { display: inline-block; background: var(--accent); color: var(--accent-ink); padding: 12px 22px; border-radius: 999px; text-decoration: none; font-weight: 600; border: 0; font: inherit; font-weight: 600; cursor: pointer; }
+.btn { display: inline-flex; align-items: center; justify-content: center; font: inherit; font-weight: 600; line-height: 1.2; background: var(--accent); color: var(--accent-ink); padding: 12px 22px; border-radius: 999px; text-decoration: none; border: 1.5px solid var(--accent); cursor: pointer; }
 .btn.ghost { background: transparent; color: var(--ink); border: 1.5px solid var(--ink); }
 .btn.small { padding: 6px 14px; font-size: 14px; }
 .hero { background: var(--soft); padding: 72px 0; }
@@ -70,6 +70,8 @@ td, th { border-bottom: 1px solid var(--line); padding: 10px 8px; vertical-align
 .secret { display: block; padding: 16px; background: var(--soft); border-radius: 10px; word-break: break-all; font-size: 15px; }
 .pill { background: var(--soft); border-radius: 999px; padding: 2px 10px; font-size: 13px; margin-right: 4px; }
 form.inline { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.actions { display: flex; gap: 8px; align-items: center; }
+.actions form { display: flex; margin: 0; }
 input[type=text], input[type=password] { font: inherit; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
 .tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--line); margin: 0 0 28px; }
 .tabs a { text-decoration: none; color: var(--muted); padding: 8px 0; font-weight: 500; }
@@ -385,7 +387,7 @@ export const ProductsPage = ({ account, tenant, base, products }: TenantCtx & { 
           <td>{p.stock}</td>
           <td><code>{p.id}</code></td>
           <td>
-            <div style="display:flex;gap:8px;align-items:center">
+            <div class="actions">
               <a class="btn ghost small" href={`${base}/products/${p.id}/edit`}>Edit</a>
               <form method="post" action={`${base}/products/${p.id}/delete`} onsubmit="return confirm('Delete this product?')">
                 <button class="btn ghost small">Delete</button>
