@@ -1,4 +1,5 @@
 import type { Child } from 'hono/jsx'
+import { UPLOAD_ACCEPT, UPLOAD_HINT } from './images.ts'
 import { SCOPES, type Account, type ApiKey, type Order, type Product, type Tenant } from './types.ts'
 
 const css = `
@@ -414,7 +415,7 @@ export const ProductFormPage = ({ account, tenant, base, images, productId, valu
     <TenantHeader account={account} tenant={tenant} base={base} tab="products" />
     <h3>{productId ? <>Edit <code>{productId}</code></> : 'New product'}</h3>
     {errors && <ul style="color:var(--accent);font-weight:600">{errors.map((e) => <li>{e}</li>)}</ul>}
-    <form class="stack" method="post" action={productId ? `${base}/products/${productId}` : `${base}/products`}>
+    <form class="stack" method="post" enctype="multipart/form-data" action={productId ? `${base}/products/${productId}` : `${base}/products`}>
       <label>Name <input type="text" name="name" value={values?.name} required maxlength={60} placeholder="e.g. GRÖMBLA" /></label>
       <label>Kind <input type="text" name="kind" value={values?.kind} required maxlength={40} placeholder="e.g. Armchair" /></label>
       <label>Description <input type="text" name="description" value={values?.description} maxlength={200} /></label>
@@ -422,11 +423,16 @@ export const ProductFormPage = ({ account, tenant, base, images, productId, valu
         <label>Price (EUR) <input type="text" inputmode="decimal" name="price" value={values && String(values.priceCents / 100)} required /></label>
         <label>Stock <input type="text" inputmode="numeric" name="stock" value={values && String(values.stock)} required /></label>
       </div>
+      <label>
+        Upload a new image
+        <input type="file" name="upload" accept={UPLOAD_ACCEPT} />
+        <span class="kind">{UPLOAD_HINT} An upload replaces the selection below and joins your library.</span>
+      </label>
       <fieldset class="picker">
-        <legend>Image</legend>
+        <legend>Or pick from your library</legend>
         {images.map((src) => (
           <label>
-            <input type="radio" name="image" value={src} checked={values?.image === src} required />
+            <input type="radio" name="image" value={src} checked={values?.image === src} />
             <img src={src} alt="" width={88} height={88} loading="lazy" />
           </label>
         ))}

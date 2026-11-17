@@ -86,6 +86,23 @@ export const store = {
   deleteProduct: async (tenantId: string, id: string) => {
     await ddb.send(new DeleteCommand({ TableName, Key: { PK: tenantPk(tenantId), SK: `PRODUCT#${id}` } }))
   },
+  putImage: async (tenantId: string, id: string, bytes: Uint8Array) => {
+    await ddb.send(new PutCommand({ TableName, Item: { PK: tenantPk(tenantId), SK: `IMAGE#${id}`, id, createdAt: new Date().toISOString(), bytes } }))
+  },
+  getImageBytes: async (tenantId: string, id: string) =>
+    (await get<{ bytes: Uint8Array }>(tenantPk(tenantId), `IMAGE#${id}`))?.bytes,
+  // Projection keeps the image bytes out of list reads.
+  listImageIds: async (tenantId: string) => {
+    const res = await ddb.send(
+      new QueryCommand({
+        TableName,
+        KeyConditionExpression: 'PK = :pk AND begins_with(SK, :sk)',
+        ExpressionAttributeValues: { ':pk': tenantPk(tenantId), ':sk': 'IMAGE#' },
+        ProjectionExpression: 'id, createdAt',
+      }),
+    )
+    return (res.Items ?? []).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).map((i) => String(i.id))
+  },
   listOrders: (tenantId: string) => query<Order>(tenantPk(tenantId), 'ORDER#'),
   getOrder: (tenantId: string, id: string) => get<Order>(tenantPk(tenantId), `ORDER#${id}`),
 

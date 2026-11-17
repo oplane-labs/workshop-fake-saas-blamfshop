@@ -97,7 +97,7 @@ export const featuredProductIds = (
   ] as const
 ).map(([tenantId, key]) => seedProductId(tenantId, key))
 
-export const productImages = products.map((p) => p.image)
+export const seedImagesFor = (tenantId: string) => products.filter((p) => p.tenantId === tenantId).map((p) => p.image)
 
 const price = (tenantId: string, key: string) => products.find((p) => p.id === seedProductId(tenantId, key))!.priceCents
 

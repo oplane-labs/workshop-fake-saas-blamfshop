@@ -21,4 +21,6 @@ bun run build      # dist/ is the Lambda zip root
   - `PATCH /products/:id` `{"stock": n}` (`products:write`)
   - `GET /orders`, `GET /orders/:id` (`orders:read`, contains buyer PII)
 
-Product images are cut from the sprite sheets in `assets/` with `bun run crop-assets`.
+Each tenant has its own image library: the seeded images of its own products plus its uploads. Uploads accept JPEG, PNG or WebP up to 5 MB and at least 200×200 px. They are re-encoded to an 800×800 WebP without metadata, stored in DynamoDB under the tenant, and served publicly at `/images/:tenantId/:uuid.webp`.
+
+Seeded product images are cut from the sprite sheets in `assets/` with `bun run crop-assets`.

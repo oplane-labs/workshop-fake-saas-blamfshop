@@ -10,7 +10,8 @@ export default defineConfig(({ command }) => ({
     copyPublicDir: true,
     rollupOptions: { output: { entryFileNames: 'index.js' } },
   },
-  // Inline deps only in the build so the Lambda zip needs no node_modules.
+  // Inline deps in the build so the Lambda zip carries node_modules only for sharp,
+  // which is native (libvips) and cannot be bundled.
   // Dev keeps them external because Vite's module runner cannot evaluate CJS deps.
-  ssr: command === 'build' ? { noExternal: true } : {},
+  ssr: command === 'build' ? { noExternal: true, external: ['sharp'] } : {},
 }))

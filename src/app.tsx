@@ -10,6 +10,7 @@ import { HomePage, ShopPage } from './views.tsx'
 
 
 const api = new Hono<ApiEnv>()
+  .use(bodyLimit({ maxSize: 64 * 1024 }))
   .use(requireApiKey)
   .get('/me', (c) => {
     const { tenantId, label, scopes } = c.var.apiKey
@@ -40,8 +41,12 @@ const api = new Hono<ApiEnv>()
   })
 
 const app = new Hono()
-  .use(secureHeaders())
-  .use(bodyLimit({ maxSize: 64 * 1024 }))
+  .use(secureHeaders({ crossOriginResourcePolicy: false }))
+  // secureHeaders overwrites unconditionally; default to same-origin but let public image routes opt out.
+  .use(async (c, next) => {
+    await next()
+    if (!c.res.headers.has('Cross-Origin-Resource-Policy')) c.res.headers.set('Cross-Origin-Resource-Policy', 'same-origin')
+  })
   .get('/health', (c) => c.json({ status: 'ok' }))
   .get('/', async (c) => {
     const tenants = await store.listTenants()
@@ -49,6 +54,19 @@ const app = new Hono()
     const all = shops.flatMap(({ tenant, products }) => products.map((p) => ({ p, shop: tenant.name })))
     const featured = featuredProductIds.map((id) => all.find(({ p }) => p.id === id)).filter((f) => f !== undefined)
     return c.html(<HomePage shops={shops} featured={featured} />)
+  })
+  .get('/images/:tenantId/:file', async (c) => {
+    const id = c.req.param('file').match(/^([0-9a-f-]{36})\.webp$/)?.[1]
+    const bytes = id && (await store.getImageBytes(c.req.param('tenantId'), id))
+    if (!bytes) return c.notFound()
+    return c.body(new Uint8Array(bytes), 200, {
+      'Content-Type': 'image/webp',
+      // Image IDs are never reused, so the bytes behind a URL never change.
+      'Cache-Control': 'public, max-age=31536000, immutable',
+      'Content-Security-Policy': "default-src 'none'",
+      // Public product images, same as /products/*: integrators may display them on their own sites.
+      'Cross-Origin-Resource-Policy': 'cross-origin',
+    })
   })
   .get('/shops/:tenantId', async (c) => {
     const tenant = await store.getTenant(c.req.param('tenantId'))

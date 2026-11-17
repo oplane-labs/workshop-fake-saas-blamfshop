@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto'
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { csrf } from 'hono/csrf'
 import { createMiddleware } from 'hono/factory'
 import { isScope, issueApiKey } from './apikeys.ts'
 import { authenticate, endSession, requireRole, requireSession, startSession, type SessionEnv } from './auth.ts'
 import { store } from './store.ts'
-import { productImages } from './seed-data.ts'
+import { processUpload, UPLOAD, uploadedImagePath } from './images.ts'
+import { seedImagesFor } from './seed-data.ts'
 import type { Product, Tenant } from './types.ts'
 import { BackofficePage, KeyIssuedPage, LoginPage, ProductFormPage, ProductsPage, TenantPage } from './views.tsx'
 
@@ -18,7 +20,7 @@ const noStore = createMiddleware(async (c, next) => {
 
 type ProductInput = Omit<Product, 'tenantId' | 'id'>
 
-function parseProduct(form: Record<string, unknown>): { input: ProductInput; errors: string[] } {
+function parseProduct(form: Record<string, unknown>, library: string[]): { input: ProductInput; errors: string[] } {
   const text = (k: string) => String(form[k] ?? '').trim()
   const input: ProductInput = {
     name: text('name'),
@@ -32,11 +34,42 @@ function parseProduct(form: Record<string, unknown>): { input: ProductInput; err
     !input.name || input.name.length > 60 ? 'Name is required, max 60 characters.' : '',
     !input.kind || input.kind.length > 40 ? 'Kind is required, max 40 characters.' : '',
     input.description.length > 200 ? 'Description is max 200 characters.' : '',
-    !productImages.includes(input.image) ? 'Pick an image from the library.' : '',
+    !library.includes(input.image) ? 'Pick an image from your library or upload one.' : '',
     !Number.isInteger(input.priceCents) || input.priceCents < 0 || input.priceCents > 10_000_000 ? 'Price must be between 0 and 100000.' : '',
     !Number.isInteger(input.stock) || input.stock < 0 || input.stock > 100_000 ? 'Stock must be a whole number between 0 and 100000.' : '',
   ].filter(Boolean)
   return { input, errors }
+}
+
+// A tenant can only use its own seeded images and its own uploads, newest first.
+async function tenantImages(tenantId: string) {
+  const uploads = (await store.listImageIds(tenantId)).map((id) => uploadedImagePath(tenantId, id))
+  return [...uploads, ...seedImagesFor(tenantId)]
+}
+
+const smallBody = bodyLimit({ maxSize: 64 * 1024 })
+// Multipart overhead on top of the largest accepted image.
+const uploadBody = bodyLimit({ maxSize: UPLOAD.maxBytes + 1024 * 1024, onError: (c) => c.text('Image is larger than 5 MB.', 413) })
+
+async function saveProduct(c: Context<TenantEnv>, productId?: string) {
+  const { tenant, base, account } = c.var
+  const form = await c.req.parseBody()
+  const library = await tenantImages(tenant.id)
+  const upload = form.upload instanceof File && form.upload.size > 0 ? form.upload : undefined
+  const imageId = randomUUID()
+  if (upload) form.image = uploadedImagePath(tenant.id, imageId)
+  const { input, errors } = parseProduct(form, upload ? [...library, String(form.image)] : library)
+  const processed = upload && !errors.length ? await processUpload(upload) : undefined
+  if (processed && 'error' in processed) errors.push(processed.error)
+  if (errors.length) {
+    const values = upload ? { ...input, image: '' } : input
+    return c.html(<ProductFormPage account={account} tenant={tenant} base={base} images={library} productId={productId} values={values} errors={errors} />, 400)
+  }
+  if (processed && 'bytes' in processed) await store.putImage(tenant.id, imageId, processed.bytes)
+  const product = { ...input, tenantId: tenant.id, id: productId ?? randomUUID() }
+  const saved = productId ? await store.replaceProduct(product) : await store.createProduct(product)
+  if (!saved) return productId ? c.notFound() : c.text('Product ID collision, try again', 409)
+  return c.redirect(`${base}/products`, 303)
 }
 
 // Never takes a tenant from the URL. The mounting app decides the tenant and sets it on the context.
@@ -47,7 +80,7 @@ const tenantRoutes = new Hono<TenantEnv>()
     const productNames = Object.fromEntries(products.map((p) => [p.id, p.name]))
     return c.html(<TenantPage account={account} tenant={tenant} base={base} orders={orders} keys={keys} productNames={productNames} />)
   })
-  .post('/keys', async (c) => {
+  .post('/keys', smallBody, async (c) => {
     const { tenant, base, account } = c.var
     const form = await c.req.parseBody({ all: true })
     const label = String(form.label ?? '').trim()
@@ -67,29 +100,18 @@ const tenantRoutes = new Hono<TenantEnv>()
     const { tenant, base, account } = c.var
     return c.html(<ProductsPage account={account} tenant={tenant} base={base} products={await store.listProducts(tenant.id)} />)
   })
-  .get('/products/new', (c) => c.html(<ProductFormPage account={c.var.account} tenant={c.var.tenant} base={c.var.base} images={productImages} />))
-  .post('/products', async (c) => {
+  .get('/products/new', async (c) => {
     const { tenant, base, account } = c.var
-    const { input, errors } = parseProduct(await c.req.parseBody())
-    if (errors.length) return c.html(<ProductFormPage account={account} tenant={tenant} base={base} images={productImages} values={input} errors={errors} />, 400)
-    const product = { ...input, tenantId: tenant.id, id: randomUUID() }
-    if (!(await store.createProduct(product))) return c.text('Product ID collision, try again', 409)
-    return c.redirect(`${base}/products`, 303)
+    return c.html(<ProductFormPage account={account} tenant={tenant} base={base} images={await tenantImages(tenant.id)} />)
   })
+  .post('/products', uploadBody, (c) => saveProduct(c))
   .get('/products/:id/edit', async (c) => {
     const { tenant, base, account } = c.var
     const product = await store.getProduct(tenant.id, c.req.param('id'))
     if (!product) return c.notFound()
-    return c.html(<ProductFormPage account={account} tenant={tenant} base={base} images={productImages} productId={product.id} values={product} />)
+    return c.html(<ProductFormPage account={account} tenant={tenant} base={base} images={await tenantImages(tenant.id)} productId={product.id} values={product} />)
   })
-  .post('/products/:id', async (c) => {
-    const { tenant, base, account } = c.var
-    const id = c.req.param('id')
-    const { input, errors } = parseProduct(await c.req.parseBody())
-    if (errors.length) return c.html(<ProductFormPage account={account} tenant={tenant} base={base} images={productImages} productId={id} values={input} errors={errors} />, 400)
-    if (!(await store.replaceProduct({ ...input, tenantId: tenant.id, id }))) return c.notFound()
-    return c.redirect(`${base}/products`, 303)
-  })
+  .post('/products/:id', uploadBody, (c) => saveProduct(c, c.req.param('id')))
   .post('/products/:id/delete', async (c) => {
     await store.deleteProduct(c.var.tenant.id, c.req.param('id'))
     return c.redirect(`${c.var.base}/products`, 303)
@@ -124,7 +146,7 @@ const home = (role: string) => (role === 'backoffice' ? '/backoffice' : '/mercha
 export const login = new Hono()
   .use(noStore, csrf())
   .get('/login', (c) => c.html(<LoginPage />))
-  .post('/login', async (c) => {
+  .post('/login', smallBody, async (c) => {
     const form = await c.req.parseBody()
     const username = String(form.username ?? '').trim().toLowerCase()
     const account = await authenticate(username, String(form.password ?? ''))

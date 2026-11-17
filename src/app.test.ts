@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
+import sharp from 'sharp'
 import { loadSeedData, recreateLocalTable } from '../scripts/reset.ts'
 import app from './app.tsx'
+import { UPLOAD } from './images.ts'
 import { products, seedProductId } from './seed-data.ts'
 
 const KLOMPA = seedProductId('slumpa', 'klompa')
@@ -154,15 +156,81 @@ describe('product management', () => {
   test('merchant cannot edit or delete another tenant product', async () => {
     const m = as((await login('wonkhem')).cookie)
     expect((await m.get(`/merchant/products/${KLOMPA}/edit`)).status).toBe(404)
-    expect((await m.post(`/merchant/products/${KLOMPA}`, valid)).status).toBe(404)
+    expect((await m.post(`/merchant/products/${KLOMPA}`, { ...valid, image: '/products/b01.webp' })).status).toBe(404)
     await m.post(`/merchant/products/${KLOMPA}/delete`)
     expect(await (await app.request('/shops/slumpa')).text()).toContain('KLÖMPA')
   })
 
+  test('a merchant cannot use another tenant library image', async () => {
+    const m = as((await login('wonkhem')).cookie)
+    expect((await m.post('/merchant/products', { ...valid, image: '/products/a01.webp' })).status).toBe(400)
+  })
+
   test('backoffice manages any merchant catalog', async () => {
     const b = as((await login('backoffice')).cookie)
-    expect((await b.post('/backoffice/tenants/fotterhus/products', { ...valid, name: 'OFFICEPLANT' })).status).toBe(303)
+    expect((await b.post('/backoffice/tenants/fotterhus/products', { ...valid, name: 'OFFICEPLANT', image: '/products/c01.webp' })).status).toBe(303)
     expect(await (await app.request('/shops/fotterhus')).text()).toContain('OFFICEPLANT')
+  })
+})
+
+describe('image uploads', () => {
+  const fields = { name: 'UPLÖAD', kind: 'Lamp', description: 'Glows a bit.', price: '20', stock: '1' }
+
+  const multipart = (cookie: string, path: string, file: File, extra: Record<string, string> = {}) => {
+    const body = new FormData()
+    for (const [k, v] of Object.entries({ ...fields, ...extra })) body.append(k, v)
+    body.append('upload', file)
+    return app.request(path, { method: 'POST', body, headers: { cookie, origin } })
+  }
+
+  const png = async (w: number, h: number) =>
+    new File([await sharp({ create: { width: w, height: h, channels: 3, background: '#3366ff' } }).png().toBuffer()], 'x.png', { type: 'image/png' })
+
+  async function uploadedPath(cookie: string, name: string) {
+    const list = await (await as(cookie).get('/merchant/products')).text()
+    const row = list.split('<tr>').find((r) => r.includes(name))!
+    return row.match(/\/images\/[a-z]+\/[0-9a-f-]{36}\.webp/)![0]
+  }
+
+  test('upload is re-encoded to an 800px WebP without metadata', async () => {
+    const { cookie } = await login('slumpa')
+    const jpeg = await sharp({ create: { width: 1200, height: 900, channels: 3, background: '#cc3300' } })
+      .jpeg()
+      .withExif({ IFD0: { Copyright: 'secret-location' } })
+      .toBuffer()
+    expect((await multipart(cookie, '/merchant/products', new File([jpeg], 'photo.jpg', { type: 'image/jpeg' }))).status).toBe(303)
+    const path = await uploadedPath(cookie, 'UPLÖAD')
+    expect(path.startsWith('/images/slumpa/')).toBe(true)
+    const res = await app.request(path)
+    expect(res.headers.get('content-type')).toBe('image/webp')
+    expect(res.headers.get('content-security-policy')).toBe("default-src 'none'")
+    expect(res.headers.get('cross-origin-resource-policy')).toBe('cross-origin')
+    expect((await app.request('/')).headers.get('cross-origin-resource-policy')).toBe('same-origin')
+    const meta = await sharp(Buffer.from(await res.arrayBuffer())).metadata()
+    expect([meta.format, meta.width, meta.height, meta.exif]).toEqual(['webp', 800, 800, undefined])
+  })
+
+  test('uploads join only their own tenant library', async () => {
+    const slumpa = (await login('slumpa')).cookie
+    expect((await multipart(slumpa, '/merchant/products', await png(400, 400), { name: 'MINE' })).status).toBe(303)
+    const path = await uploadedPath(slumpa, 'MINE')
+    expect(await (await as(slumpa).get('/merchant/products/new')).text()).toContain(path)
+
+    const wonkhem = as((await login('wonkhem')).cookie)
+    expect(await (await wonkhem.get('/merchant/products/new')).text()).not.toContain(path)
+    expect((await wonkhem.post('/merchant/products', { ...fields, image: path })).status).toBe(400)
+  })
+
+  test('bad files are rejected', async () => {
+    const { cookie } = await login('slumpa')
+    const svg = new File(['<svg xmlns="http://www.w3.org/2000/svg" width="500" height="500"><script>alert(1)</script></svg>'], 'x.svg', { type: 'image/svg+xml' })
+    const fake = new File(['not an image at all'], 'x.png', { type: 'image/png' })
+    const gif = new File([await sharp({ create: { width: 300, height: 300, channels: 3, background: '#000' } }).gif().toBuffer()], 'x.gif', { type: 'image/gif' })
+    for (const file of [svg, fake, gif, await png(100, 400)]) {
+      expect((await multipart(cookie, '/merchant/products', file)).status).toBe(400)
+    }
+    const huge = new File([new Uint8Array(UPLOAD.maxBytes + 10)], 'big.png', { type: 'image/png' })
+    expect((await multipart(cookie, '/merchant/products', huge)).status).toBeGreaterThanOrEqual(400)
   })
 })
 
@@ -170,7 +238,7 @@ describe('integration API', () => {
   test('key only sees its own tenant', async () => {
     const key = await issueKey((await login('slumpa')).cookie, '/merchant', ['products:read', 'orders:read'])
     const { products } = await (await api(key, '/products')).json()
-    expect(products.length).toBe(9)
+    expect(products.length).toBeGreaterThanOrEqual(9)
     expect(products.every((p: { tenantId: string }) => p.tenantId === 'slumpa')).toBe(true)
     expect((await api(key, '/orders/WH-2001')).status).toBe(404)
     expect((await api(key, `/products/${SKVALP}`)).status).toBe(404)
