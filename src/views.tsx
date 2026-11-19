@@ -114,11 +114,9 @@ const chatScript = `
   const log = document.getElementById('chat-log');
   const form = document.getElementById('chat-form');
   const input = document.getElementById('chat-input');
-  const messages = [];
-  btn.addEventListener('click', () => {
-    panel.hidden = !panel.hidden;
-    if (!panel.hidden) input.focus();
-  });
+  const KEY = 'blomp';
+  const state = JSON.parse(sessionStorage.getItem(KEY) || '{"open":false,"messages":[]}');
+  const save = () => sessionStorage.setItem(KEY, JSON.stringify(state));
   function add(role, text) {
     const el = document.createElement('div');
     el.className = 'chat-msg ' + role;
@@ -126,13 +124,22 @@ const chatScript = `
     log.appendChild(el);
     log.scrollTop = log.scrollHeight;
   }
+  state.messages.forEach((m) => add(m.role, m.content));
+  panel.hidden = !state.open;
+  btn.addEventListener('click', () => {
+    panel.hidden = !panel.hidden;
+    state.open = !panel.hidden;
+    save();
+    if (!panel.hidden) input.focus();
+  });
+  document.querySelector('form[action="/logout"]')?.addEventListener('submit', () => sessionStorage.removeItem(KEY));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const text = input.value.trim();
     if (!text) return;
     input.value = '';
     add('user', text);
-    messages.push({ role: 'user', content: text });
+    const turns = [...state.messages, { role: 'user', content: text }];
     input.disabled = true;
     add('assistant', '…');
     const pending = log.lastChild;
@@ -140,12 +147,15 @@ const chatScript = `
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ messages }),
+        body: JSON.stringify({ messages: turns }),
       });
       const data = await res.json();
       const reply = data.reply || data.error || 'Something went wrong.';
       pending.textContent = reply;
-      if (data.reply) messages.push({ role: 'assistant', content: data.reply });
+      if (data.reply) {
+        state.messages = [...turns, { role: 'assistant', content: data.reply }];
+        save();
+      }
     } catch {
       pending.textContent = 'Could not reach support chat.';
     } finally {
