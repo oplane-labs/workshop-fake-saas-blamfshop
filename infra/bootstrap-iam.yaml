@@ -57,6 +57,12 @@ Resources:
               AWS: !Sub arn:aws:iam::${AWS::AccountId}:role/cdk-blamforg-file-publishing-role-${AWS::AccountId}-${AppRegion}
             Action: [s3:GetObject*, s3:GetBucket*, s3:List*, s3:PutObject*, s3:Abort*]
             Resource: [!GetAtt CodeBucket.Arn, !Sub '${CodeBucket.Arn}/*']
+          - Sid: CdkDeployReadsTemplate
+            Effect: Allow
+            Principal:
+              AWS: !Sub arn:aws:iam::${AWS::AccountId}:role/cdk-blamforg-deploy-role-${AWS::AccountId}-${AppRegion}
+            Action: [s3:GetObject, s3:GetObjectVersion]
+            Resource: !Sub ${CodeBucket.Arn}/*
           - Sid: TlsOnly
             Effect: Deny
             Principal: '*'
@@ -134,6 +140,10 @@ Resources:
             Effect: Allow
             Action: [lambda:ListWebFunctions, lambda:GetWebAccountSettings]
             Resource: '*'
+          - Sid: RevisionCode
+            Effect: Allow
+            Action: [s3:GetObject, s3:GetObjectVersion]
+            Resource: !Sub arn:aws:s3:::blamforg-code-${AWS::AccountId}-${AppRegion}/*
           - Sid: ResourcePolicyHandler
             Effect: Allow
             Action: cloudformation:DescribeStacks
