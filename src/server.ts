@@ -8,6 +8,7 @@ const assets = serveStatic({ root: import.meta.dirname, onFound: (_, c) => c.hea
 const root = new Hono()
   .use('/products/*', assets)
   .use('/fonts/*', assets)
+  .use('/js/*', assets)
   .route('/', app)
 
 // Web Functions probes exactly this address for readiness; there is no PORT variable.

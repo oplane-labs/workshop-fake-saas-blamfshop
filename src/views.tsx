@@ -98,7 +98,13 @@ input[type=email] { font: inherit; padding: 8px 12px; border: 1px solid var(--li
 .chat-log { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .chat-msg { padding: 8px 12px; border-radius: 12px; max-width: 85%; white-space: pre-wrap; font-size: 14px; }
 .chat-msg.user { align-self: flex-end; background: var(--accent); color: var(--accent-ink); }
-.chat-msg.assistant { align-self: flex-start; background: var(--soft); }
+.chat-msg.assistant { align-self: flex-start; background: var(--soft); white-space: normal; }
+.chat-msg p, .chat-msg ul, .chat-msg ol { margin: 0 0 6px; }
+.chat-msg > :last-child { margin-bottom: 0; }
+.chat-msg ul, .chat-msg ol { padding-left: 18px; }
+.chat-msg code { background: #0000000d; padding: 0 4px; border-radius: 4px; font-size: 13px; }
+.chat-msg table { display: block; overflow-x: auto; margin: 4px 0 6px; font-size: 12px; }
+.chat-msg td, .chat-msg th { padding: 4px 6px; white-space: nowrap; }
 .chat-form { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); }
 .chat-form input { flex: 1; font: inherit; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
 @media (max-width: 860px) { .hero .wrap, .shops, .services, .plans, .stats { grid-template-columns: 1fr; } .hero h1 { font-size: 40px; } }
@@ -106,65 +112,6 @@ input[type=email] { font: inherit; padding: 8px 12px; border: 1px solid var(--li
 
 const eur = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
 const money = (cents: number) => eur.format(cents / 100)
-
-const chatScript = `
-(() => {
-  const btn = document.getElementById('chat-toggle');
-  const panel = document.getElementById('chat-panel');
-  const log = document.getElementById('chat-log');
-  const form = document.getElementById('chat-form');
-  const input = document.getElementById('chat-input');
-  const KEY = 'blomp';
-  const state = JSON.parse(sessionStorage.getItem(KEY) || '{"open":false,"messages":[]}');
-  const save = () => sessionStorage.setItem(KEY, JSON.stringify(state));
-  function add(role, text) {
-    const el = document.createElement('div');
-    el.className = 'chat-msg ' + role;
-    el.textContent = text;
-    log.appendChild(el);
-    log.scrollTop = log.scrollHeight;
-  }
-  state.messages.forEach((m) => add(m.role, m.content));
-  panel.hidden = !state.open;
-  btn.addEventListener('click', () => {
-    panel.hidden = !panel.hidden;
-    state.open = !panel.hidden;
-    save();
-    if (!panel.hidden) input.focus();
-  });
-  document.querySelector('form[action="/logout"]')?.addEventListener('submit', () => sessionStorage.removeItem(KEY));
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const text = input.value.trim();
-    if (!text) return;
-    input.value = '';
-    add('user', text);
-    const turns = [...state.messages, { role: 'user', content: text }];
-    input.disabled = true;
-    add('assistant', '…');
-    const pending = log.lastChild;
-    try {
-      const res = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ messages: turns }),
-      });
-      const data = await res.json();
-      const reply = data.reply || data.error || 'Something went wrong.';
-      pending.textContent = reply;
-      if (data.reply) {
-        state.messages = [...turns, { role: 'assistant', content: data.reply }];
-        save();
-      }
-    } catch {
-      pending.textContent = 'Could not reach support chat.';
-    } finally {
-      input.disabled = false;
-      input.focus();
-    }
-  });
-})();
-`
 
 const ChatWidget = () => (
   <>
@@ -179,7 +126,7 @@ const ChatWidget = () => (
         <button class="btn small" type="submit">Send</button>
       </form>
     </aside>
-    <script dangerouslySetInnerHTML={{ __html: chatScript }} />
+    <script src="/js/chat.js" />
   </>
 )
 
