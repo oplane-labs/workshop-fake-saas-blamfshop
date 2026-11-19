@@ -15,6 +15,57 @@ Parameters:
     Default: anthropic.claude-haiku-4-5-20251001-v1:0
 
 Resources:
+  # Web Function revisions read their zip with the Lambda service principal, which the CDK staging bucket's policy does not allow.
+  CodeBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub blamforg-code-${AWS::AccountId}-${AppRegion}
+      VersioningConfiguration:
+        Status: Enabled
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-old-code
+            Status: Enabled
+            ExpirationInDays: 30
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 7
+
+  CodeBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref CodeBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: LambdaReadsRevisionCode
+            Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: [s3:GetObject, s3:GetObjectVersion]
+            Resource: !Sub ${CodeBucket.Arn}/*
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+          - Sid: CdkPublishesAssets
+            Effect: Allow
+            Principal:
+              AWS: !Sub arn:aws:iam::${AWS::AccountId}:role/cdk-blamforg-file-publishing-role-${AWS::AccountId}-${AppRegion}
+            Action: [s3:GetObject*, s3:GetBucket*, s3:List*, s3:PutObject*, s3:Abort*]
+            Resource: [!GetAtt CodeBucket.Arn, !Sub '${CodeBucket.Arn}/*']
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource: [!GetAtt CodeBucket.Arn, !Sub '${CodeBucket.Arn}/*']
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+
   Boundary:
     Type: AWS::IAM::ManagedPolicy
     Properties:
@@ -83,10 +134,10 @@ Resources:
             Effect: Allow
             Action: [lambda:ListWebFunctions, lambda:GetWebAccountSettings]
             Resource: '*'
-          - Sid: RevisionCode
+          - Sid: ResourcePolicyHandler
             Effect: Allow
-            Action: [s3:GetObject, s3:GetObjectVersion]
-            Resource: !Sub arn:aws:s3:::cdk-blamforg-assets-${AWS::AccountId}-${AppRegion}/*
+            Action: cloudformation:DescribeStacks
+            Resource: !Sub arn:aws:cloudformation:*:${AWS::AccountId}:stack/Blamforg*/*
           - Sid: PassRuntimeRole
             Effect: Allow
             Action: iam:PassRole

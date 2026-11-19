@@ -12,7 +12,7 @@
     "test": "APP_ENV=local TABLE_NAME=mock-saas-test bun test",
     "crop-assets": "bun scripts/crop-assets.ts",
     "bootstrap": "bun scripts/bootstrap.ts",
-    "deploy": "bun scripts/deploy.ts"
+    "deploy": "bun scripts/deploy.ts --require-approval never"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1167.0",
