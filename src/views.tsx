@@ -92,7 +92,7 @@ input[type=email] { font: inherit; padding: 8px 12px; border: 1px solid var(--li
 .picker input:checked + img { border-color: var(--accent); }
 .picker input:focus-visible + img { outline: 2px solid var(--ink); }
 .chat-toggle { position: fixed; bottom: 20px; right: 20px; z-index: 50; background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 999px; padding: 12px 20px; font: inherit; font-weight: 600; cursor: pointer; box-shadow: 0 4px 16px rgba(0,0,0,.2); }
-.chat-panel { position: fixed; bottom: 76px; right: 20px; z-index: 50; width: 340px; max-width: calc(100vw - 40px); height: 460px; max-height: calc(100vh - 110px); background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 8px 32px rgba(0,0,0,.18); display: flex; flex-direction: column; overflow: hidden; }
+.chat-panel { position: fixed; bottom: 76px; right: 20px; z-index: 50; width: 380px; max-width: calc(100vw - 40px); height: 460px; max-height: calc(100vh - 110px); background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 8px 32px rgba(0,0,0,.18); display: flex; flex-direction: column; overflow: hidden; }
 .chat-panel[hidden] { display: none; }
 .chat-panel header { background: var(--ink); color: #fff; padding: 12px 16px; font-weight: 600; }
 .chat-log { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
@@ -159,7 +159,7 @@ const chatScript = `
 const ChatWidget = () => (
   <>
     <button id="chat-toggle" class="chat-toggle" aria-label="Open support chat">Chat with Blömp</button>
-    <section id="chat-panel" class="chat-panel" hidden>
+    <aside id="chat-panel" class="chat-panel" hidden>
       <header>Blömp · support</header>
       <div id="chat-log" class="chat-log">
         <div class="chat-msg assistant">Hi, I’m Blömp. Ask me about our furniture or your shop.</div>
@@ -168,7 +168,7 @@ const ChatWidget = () => (
         <input id="chat-input" type="text" maxlength={1000} placeholder="Type a message…" autocomplete="off" />
         <button class="btn small" type="submit">Send</button>
       </form>
-    </section>
+    </aside>
     <script dangerouslySetInnerHTML={{ __html: chatScript }} />
   </>
 )
