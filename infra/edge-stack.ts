@@ -97,8 +97,6 @@ export class EdgeStack extends Stack {
         '/fonts/*': cached(cloudfront.CachePolicy.CACHING_OPTIMIZED),
         '/products/*': cached(cloudfront.CachePolicy.CACHING_OPTIMIZED),
         '/images/*': cached(cloudfront.CachePolicy.CACHING_OPTIMIZED),
-        // The chat script is versioned with ?v=, so the query string must be part of the cache key.
-        '/js/*': cached(cloudfront.CachePolicy.USE_ORIGIN_CACHE_CONTROL_HEADERS_QUERY_STRINGS),
       },
     })
 

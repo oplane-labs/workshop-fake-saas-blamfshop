@@ -21,7 +21,7 @@ Two CDK stacks. Settings (domain, hosted zone, allowed countries, budget) live i
 ```sh
 AWS_PROFILE=dev bun run bootstrap   # once per account: guard-rail policies + a separate CDK toolkit (qualifier blamforg)
 AWS_PROFILE=dev bun run deploy      # build, package for linux-arm64, deploy App, then Edge with the new endpoint domain
-AWS_PROFILE=dev TABLE_NAME=blamforg AWS_REGION=eu-north-1 bun run reset --confirm blamforg   # seed or restore data
+AWS_PROFILE=dev TABLE_NAME=blamforg AWS_REGION=eu-north-1 bun scripts/reset.ts --confirm blamforg   # seed or restore data (not `bun run reset`, which forces APP_ENV=local)
 ```
 
 `bootstrap` replaces CloudFormation's `AdministratorAccess` with `infra/bootstrap-iam.yaml`. Every role the stacks create must carry the `blamforg-boundary` permissions boundary.
