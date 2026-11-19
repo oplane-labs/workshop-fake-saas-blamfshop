@@ -48,10 +48,15 @@ export const endSession = (c: Context) => deleteCookie(c, COOKIE, { path: '/', s
 export type SessionEnv = { Variables: { account: Account } }
 
 // The account is reloaded on every request so a deleted or changed account takes effect immediately.
-export const requireSession = createMiddleware<SessionEnv>(async (c, next) => {
+export async function readAccount(c: Context): Promise<Account | undefined> {
   const value = await getSignedCookie(c, config.sessionSecret, COOKIE)
   const [username, expires] = value ? value.split('|') : []
-  const account = username && Number(expires) > Date.now() / 1000 ? await store.getAccount(username) : undefined
+  if (!username || Number(expires) <= Date.now() / 1000) return undefined
+  return store.getAccount(username)
+}
+
+export const requireSession = createMiddleware<SessionEnv>(async (c, next) => {
+  const account = await readAccount(c)
   if (!account) return c.redirect('/login', 303)
   c.set('account', account)
   await next()

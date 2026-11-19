@@ -1,8 +1,11 @@
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import { csrf } from 'hono/csrf'
 import { HTTPException } from 'hono/http-exception'
 import { secureHeaders } from 'hono/secure-headers'
 import { requireApiKey, requireScope, type ApiEnv } from './apikeys.ts'
+import { readAccount } from './auth.ts'
+import { runChat, validateConversation } from './chat.ts'
 import { backoffice, login, merchant } from './console.tsx'
 import { signup } from './signup.tsx'
 import { featuredProductIds } from './seed-data.ts'
@@ -73,6 +76,18 @@ const app = new Hono()
     const tenant = await store.getTenant(c.req.param('tenantId'))
     if (!tenant) return c.notFound()
     return c.html(<ShopPage tenant={tenant} products={await store.listProducts(tenant.id)} />)
+  })
+  .post('/api/chat', csrf(), bodyLimit({ maxSize: 32 * 1024 }), async (c) => {
+    const body = await c.req.json().catch(() => null)
+    const checked = validateConversation((body as { messages?: unknown })?.messages)
+    if ('error' in checked) return c.json({ error: checked.error }, 400)
+    const account = await readAccount(c)
+    try {
+      return c.json({ reply: await runChat(checked.turns, account) })
+    } catch (err) {
+      console.error('chat error', err)
+      return c.json({ error: 'Support chat is unavailable right now.' }, 502)
+    }
   })
   .route('/', login)
   .route('/', signup)

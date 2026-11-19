@@ -91,11 +91,87 @@ input[type=email] { font: inherit; padding: 8px 12px; border: 1px solid var(--li
 .picker img { border-radius: 8px; border: 2px solid transparent; display: block; }
 .picker input:checked + img { border-color: var(--accent); }
 .picker input:focus-visible + img { outline: 2px solid var(--ink); }
+.chat-toggle { position: fixed; bottom: 20px; right: 20px; z-index: 50; background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 999px; padding: 12px 20px; font: inherit; font-weight: 600; cursor: pointer; box-shadow: 0 4px 16px rgba(0,0,0,.2); }
+.chat-panel { position: fixed; bottom: 76px; right: 20px; z-index: 50; width: 340px; max-width: calc(100vw - 40px); height: 460px; max-height: calc(100vh - 110px); background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 8px 32px rgba(0,0,0,.18); display: flex; flex-direction: column; overflow: hidden; }
+.chat-panel[hidden] { display: none; }
+.chat-panel header { background: var(--ink); color: #fff; padding: 12px 16px; font-weight: 600; }
+.chat-log { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.chat-msg { padding: 8px 12px; border-radius: 12px; max-width: 85%; white-space: pre-wrap; font-size: 14px; }
+.chat-msg.user { align-self: flex-end; background: var(--accent); color: var(--accent-ink); }
+.chat-msg.assistant { align-self: flex-start; background: var(--soft); }
+.chat-form { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); }
+.chat-form input { flex: 1; font: inherit; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
 @media (max-width: 860px) { .hero .wrap, .shops, .services, .plans, .stats { grid-template-columns: 1fr; } .hero h1 { font-size: 40px; } }
 `
 
 const eur = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
 const money = (cents: number) => eur.format(cents / 100)
+
+const chatScript = `
+(() => {
+  const btn = document.getElementById('chat-toggle');
+  const panel = document.getElementById('chat-panel');
+  const log = document.getElementById('chat-log');
+  const form = document.getElementById('chat-form');
+  const input = document.getElementById('chat-input');
+  const messages = [];
+  btn.addEventListener('click', () => {
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) input.focus();
+  });
+  function add(role, text) {
+    const el = document.createElement('div');
+    el.className = 'chat-msg ' + role;
+    el.textContent = text;
+    log.appendChild(el);
+    log.scrollTop = log.scrollHeight;
+  }
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = '';
+    add('user', text);
+    messages.push({ role: 'user', content: text });
+    input.disabled = true;
+    add('assistant', '…');
+    const pending = log.lastChild;
+    try {
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ messages }),
+      });
+      const data = await res.json();
+      const reply = data.reply || data.error || 'Something went wrong.';
+      pending.textContent = reply;
+      if (data.reply) messages.push({ role: 'assistant', content: data.reply });
+    } catch {
+      pending.textContent = 'Could not reach support chat.';
+    } finally {
+      input.disabled = false;
+      input.focus();
+    }
+  });
+})();
+`
+
+const ChatWidget = () => (
+  <>
+    <button id="chat-toggle" class="chat-toggle" aria-label="Open support chat">Chat with Blömp</button>
+    <section id="chat-panel" class="chat-panel" hidden>
+      <header>Blömp · support</header>
+      <div id="chat-log" class="chat-log">
+        <div class="chat-msg assistant">Hi, I’m Blömp. Ask me about our furniture or your shop.</div>
+      </div>
+      <form id="chat-form" class="chat-form">
+        <input id="chat-input" type="text" maxlength={1000} placeholder="Type a message…" autocomplete="off" />
+        <button class="btn small" type="submit">Send</button>
+      </form>
+    </section>
+    <script dangerouslySetInnerHTML={{ __html: chatScript }} />
+  </>
+)
 
 const Layout = ({ title, children }: { title: string; children: Child }) => (
   <html lang="en">
@@ -124,6 +200,7 @@ const Layout = ({ title, children }: { title: string; children: Child }) => (
           <span class="mono">api.blamforg/v1</span>
         </div>
       </footer>
+      <ChatWidget />
     </body>
   </html>
 )

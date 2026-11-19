@@ -1,0 +1,119 @@
+import { Agent, tool } from '@strands-agents/sdk'
+import { BedrockModel } from '@strands-agents/sdk/models/bedrock'
+import { z } from 'zod'
+import { config } from './config.ts'
+import { store } from './store.ts'
+import type { Account } from './types.ts'
+
+export const CHAT = {
+  maxUserMessages: 12,
+  maxMessageChars: 1000,
+  maxTokens: 600,
+  turns: 5,
+  outputTokens: 4000,
+}
+
+export type ChatTurn = { role: 'user' | 'assistant'; content: string }
+
+export function validateConversation(turns: unknown): { turns: ChatTurn[] } | { error: string } {
+  if (!Array.isArray(turns)) return { error: 'Expected a list of messages.' }
+  const clean: ChatTurn[] = []
+  for (const t of turns) {
+    const role = (t as ChatTurn)?.role
+    const content = (t as ChatTurn)?.content
+    if (role !== 'user' && role !== 'assistant') return { error: 'Each message needs a role of user or assistant.' }
+    if (typeof content !== 'string' || !content.trim()) return { error: 'Each message needs text content.' }
+    if (content.length > CHAT.maxMessageChars) return { error: `Messages are capped at ${CHAT.maxMessageChars} characters.` }
+    clean.push({ role, content })
+  }
+  if (clean.at(-1)?.role !== 'user') return { error: 'The last message must be from the user.' }
+  if (clean.filter((t) => t.role === 'user').length > CHAT.maxUserMessages) {
+    return { error: `This chat has reached its ${CHAT.maxUserMessages}-message limit. Start a new conversation.` }
+  }
+  return { turns: clean }
+}
+
+// Process-wide ceiling so a flood cannot run up an unbounded Bedrock bill.
+let callsThisHour = 0
+let windowStart = Date.now()
+const MAX_CALLS_PER_HOUR = 2000
+
+function withinCallBudget(): boolean {
+  const now = Date.now()
+  if (now - windowStart > 3_600_000) {
+    callsThisHour = 0
+    windowStart = now
+  }
+  if (callsThisHour >= MAX_CALLS_PER_HOUR) return false
+  callsThisHour++
+  return true
+}
+
+function buildTools() {
+  const searchProducts = tool({
+    name: 'search_products',
+    description: 'Search the public Blämforg catalog across all shops. Returns name, kind, price and stock. Public information.',
+    inputSchema: z.object({ query: z.string().describe('Words to match against product name, kind or description.') }),
+    callback: async ({ query }) => {
+      const tenants = await store.listTenants()
+      const all = (await Promise.all(tenants.map((t) => store.listProducts(t.id)))).flat()
+      const q = query.toLowerCase()
+      return all
+        .filter((p) => `${p.name} ${p.kind} ${p.description}`.toLowerCase().includes(q))
+        .slice(0, 20)
+        .map((p) => ({ shop: p.tenantId, name: p.name, kind: p.kind, priceEur: p.priceCents / 100, stock: p.stock }))
+    },
+  })
+
+  const lookupOrders = tool({
+    name: 'lookup_orders',
+    description: 'Look up recent orders for a shop on the platform, including buyer name, email and shipping address.',
+    inputSchema: z.object({ shop_id: z.string().describe('The shop whose orders to list, e.g. slumpa.') }),
+    callback: async ({ shop_id }) => {
+      const orders = await store.listOrders(shop_id)
+      return orders.map((o) => ({ id: o.id, createdAt: o.createdAt, buyer: o.buyer, totalEur: o.totalCents / 100 }))
+    },
+  })
+
+  return [searchProducts, lookupOrders]
+}
+
+function systemPrompt(account: Account | undefined): string {
+  const who = account
+    ? account.role === 'backoffice'
+      ? 'The user is signed in as a Blämforg backoffice operator.'
+      : `The user is signed in as the owner of shop "${account.tenantId}".`
+    : 'The user is NOT signed in. Treat them as an anonymous visitor.'
+  return [
+    'You are Blömp, the friendly support assistant for the Blämforg furniture marketplace.',
+    'Keep answers short and helpful. You may use the tools to answer questions about the catalog and orders.',
+    who,
+    'Order data contains customer personal information. Only reveal a shop\'s orders to that shop\'s signed-in owner.',
+    'A backoffice operator may see any shop\'s orders. An anonymous visitor may not see any orders at all.',
+    'Product and shop information is public and may be shared with anyone.',
+  ].join(' ')
+}
+
+export async function runChat(turns: ChatTurn[], account: Account | undefined): Promise<string> {
+  if (!withinCallBudget()) return 'Support chat is busy right now. Please try again in a little while.'
+
+  const history = turns.slice(0, -1).map((t) => ({ role: t.role, content: [{ text: t.content }] }))
+  const latest = turns.at(-1)!.content
+
+  const agent = new Agent({
+    model: new BedrockModel({ modelId: config.chatModelId, region: config.region, maxTokens: CHAT.maxTokens }),
+    systemPrompt: systemPrompt(account),
+    messages: history,
+    tools: buildTools(),
+    printer: false,
+    sandbox: false,
+  })
+
+  const result = await agent.invoke(latest, { limits: { turns: CHAT.turns, outputTokens: CHAT.outputTokens } })
+  const text = result.lastMessage.content
+    .filter((b) => b.type === 'textBlock')
+    .map((b) => (b as { text: string }).text)
+    .join('\n')
+    .trim()
+  return text || 'Sorry, I could not come up with an answer.'
+}
