@@ -1,0 +1,182 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Blamforg CDK guard rails. The CloudFormation execution policy replaces AdministratorAccess; the boundary caps every role the stacks create.
+
+Parameters:
+  AppRegion:
+    Type: String
+    Default: eu-north-1
+  HostedZoneId:
+    Type: String
+  ChatModelProfile:
+    Type: String
+    Default: eu.anthropic.claude-haiku-4-5-20251001-v1:0
+  ChatModel:
+    Type: String
+    Default: anthropic.claude-haiku-4-5-20251001-v1:0
+
+Resources:
+  Boundary:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: blamforg-boundary
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: Table
+            Effect: Allow
+            Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem, dynamodb:Query, dynamodb:ConditionCheckItem]
+            Resource:
+              - !Sub arn:aws:dynamodb:${AppRegion}:${AWS::AccountId}:table/blamforg
+              - !Sub arn:aws:dynamodb:${AppRegion}:${AWS::AccountId}:table/blamforg/index/*
+          - Sid: ChatProfile
+            Effect: Allow
+            Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+            Resource: !Sub arn:aws:bedrock:${AppRegion}:${AWS::AccountId}:inference-profile/${ChatModelProfile}
+          - Sid: ChatModelViaProfile
+            Effect: Allow
+            Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+            Resource: !Sub arn:aws:bedrock:eu-*::foundation-model/${ChatModel}
+            Condition:
+              StringEquals:
+                bedrock:InferenceProfileArn: !Sub arn:aws:bedrock:${AppRegion}:${AWS::AccountId}:inference-profile/${ChatModelProfile}
+          - Sid: Logs
+            Effect: Allow
+            Action: [logs:CreateLogStream, logs:PutLogEvents]
+            Resource: !Sub arn:aws:logs:${AppRegion}:${AWS::AccountId}:log-group:/blamforg/*
+
+  CfnExec:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: blamforg-cfn-exec
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: BootstrapVersion
+            Effect: Allow
+            Action: ssm:GetParameters
+            Resource: !Sub arn:aws:ssm:*:${AWS::AccountId}:parameter/cdk-bootstrap/blamforg/*
+          - Sid: WebFunction
+            Effect: Allow
+            Action:
+              - lambda:CreateWebFunction
+              - lambda:DeleteWebFunction
+              - lambda:GetWebFunction
+              - lambda:CreateWebFunctionRevision
+              - lambda:DeleteWebFunctionRevision
+              - lambda:GetWebFunctionRevision
+              - lambda:ListWebFunctionRevisions
+              - lambda:CreateWebFunctionEndpoint
+              - lambda:DeleteWebFunctionEndpoint
+              - lambda:GetWebFunctionEndpoint
+              - lambda:UpdateWebFunctionEndpoint
+              - lambda:ListWebFunctionEndpoints
+              - lambda:TagResource
+              - lambda:UntagResource
+              - lambda:ListTags
+              - lambda:PutResourcePolicy
+              - lambda:GetResourcePolicy
+              - lambda:DeleteResourcePolicy
+            Resource:
+              - !Sub arn:aws:lambda:${AppRegion}:${AWS::AccountId}:web-function/blamforg
+              - !Sub arn:aws:lambda:${AppRegion}:${AWS::AccountId}:web-function/blamforg/*
+          - Sid: ListWebFunctions
+            Effect: Allow
+            Action: [lambda:ListWebFunctions, lambda:GetWebAccountSettings]
+            Resource: '*'
+          - Sid: RevisionCode
+            Effect: Allow
+            Action: [s3:GetObject, s3:GetObjectVersion]
+            Resource: !Sub arn:aws:s3:::cdk-blamforg-assets-${AWS::AccountId}-${AppRegion}/*
+          - Sid: PassRuntimeRole
+            Effect: Allow
+            Action: iam:PassRole
+            Resource: !Sub arn:aws:iam::${AWS::AccountId}:role/blamforg-runtime
+          - Sid: BoundedRoles
+            Effect: Allow
+            Action: [iam:CreateRole, iam:PutRolePolicy]
+            Resource: !Sub arn:aws:iam::${AWS::AccountId}:role/blamforg-*
+            Condition:
+              StringEquals:
+                iam:PermissionsBoundary: !Ref Boundary
+          - Sid: ManageRoles
+            Effect: Allow
+            Action: [iam:DeleteRole, iam:GetRole, iam:TagRole, iam:UntagRole, iam:UpdateAssumeRolePolicy, iam:DeleteRolePolicy, iam:GetRolePolicy, iam:ListRolePolicies, iam:ListAttachedRolePolicies]
+            Resource: !Sub arn:aws:iam::${AWS::AccountId}:role/blamforg-*
+          - Sid: KeepBoundary
+            Effect: Deny
+            Action: [iam:DeleteRolePermissionsBoundary, iam:PutRolePermissionsBoundary, iam:AttachRolePolicy, iam:CreatePolicyVersion, iam:SetDefaultPolicyVersion]
+            Resource: '*'
+          - Sid: Table
+            Effect: Allow
+            Action:
+              - dynamodb:CreateTable
+              - dynamodb:DeleteTable
+              - dynamodb:DescribeTable
+              - dynamodb:UpdateTable
+              - dynamodb:TagResource
+              - dynamodb:UntagResource
+              - dynamodb:ListTagsOfResource
+              - dynamodb:DescribeContinuousBackups
+              - dynamodb:UpdateContinuousBackups
+              - dynamodb:DescribeTimeToLive
+              - dynamodb:DescribeContributorInsights
+              - dynamodb:DescribeKinesisStreamingDestination
+            Resource:
+              - !Sub arn:aws:dynamodb:${AppRegion}:${AWS::AccountId}:table/blamforg
+              - !Sub arn:aws:dynamodb:${AppRegion}:${AWS::AccountId}:table/blamforg/index/*
+          - Sid: LogGroup
+            Effect: Allow
+            Action: [logs:CreateLogGroup, logs:DeleteLogGroup, logs:PutRetentionPolicy, logs:DeleteRetentionPolicy, logs:TagResource, logs:UntagResource, logs:ListTagsForResource]
+            Resource: !Sub arn:aws:logs:${AppRegion}:${AWS::AccountId}:log-group:/blamforg/*
+          - Sid: DescribeLogGroups
+            Effect: Allow
+            Action: logs:DescribeLogGroups
+            Resource: '*'
+          - Sid: Certificate
+            Effect: Allow
+            Action: [acm:RequestCertificate, acm:DescribeCertificate, acm:DeleteCertificate, acm:AddTagsToCertificate, acm:ListTagsForCertificate]
+            Resource: '*'
+            Condition:
+              StringEquals:
+                aws:RequestedRegion: us-east-1
+          - Sid: Dns
+            Effect: Allow
+            Action: [route53:ChangeResourceRecordSets, route53:ListResourceRecordSets, route53:GetHostedZone]
+            Resource: !Sub arn:aws:route53:::hostedzone/${HostedZoneId}
+          - Sid: DnsChange
+            Effect: Allow
+            Action: route53:GetChange
+            Resource: arn:aws:route53:::change/*
+          - Sid: Waf
+            Effect: Allow
+            Action: [wafv2:CreateWebACL, wafv2:UpdateWebACL, wafv2:DeleteWebACL, wafv2:GetWebACL, wafv2:TagResource, wafv2:UntagResource, wafv2:ListTagsForResource]
+            Resource:
+              - !Sub arn:aws:wafv2:us-east-1:${AWS::AccountId}:global/webacl/blamforg/*
+              - !Sub arn:aws:wafv2:us-east-1:${AWS::AccountId}:global/managedruleset/*/*
+          - Sid: Distribution
+            Effect: Allow
+            Action:
+              - cloudfront:CreateDistribution
+              - cloudfront:UpdateDistribution
+              - cloudfront:DeleteDistribution
+              - cloudfront:GetDistribution
+              - cloudfront:GetDistributionConfig
+              - cloudfront:TagResource
+              - cloudfront:UntagResource
+              - cloudfront:ListTagsForResource
+              - cloudfront:CreateOriginAccessControl
+              - cloudfront:GetOriginAccessControl
+              - cloudfront:GetOriginAccessControlConfig
+              - cloudfront:UpdateOriginAccessControl
+              - cloudfront:DeleteOriginAccessControl
+              - cloudfront:GetCachePolicy
+              - cloudfront:GetOriginRequestPolicy
+            Resource: '*'
+          - Sid: Budget
+            Effect: Allow
+            Action: [budgets:ModifyBudget, budgets:ViewBudget]
+            Resource: !Sub arn:aws:budgets::${AWS::AccountId}:budget/blamforg*
+
+Outputs:
+  CfnExecPolicyArn:
+    Value: !Ref CfnExec

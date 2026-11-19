@@ -4,3 +4,4 @@ cdk.out/
 *.zip
 .env*
 .DS_Store
+build/

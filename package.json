@@ -10,7 +10,9 @@
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "test": "APP_ENV=local TABLE_NAME=mock-saas-test bun test",
-    "crop-assets": "bun scripts/crop-assets.ts"
+    "crop-assets": "bun scripts/crop-assets.ts",
+    "bootstrap": "bun scripts/bootstrap.ts",
+    "deploy": "bun scripts/deploy.ts"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1167.0",
@@ -25,6 +27,9 @@
     "@hono/vite-dev-server": "^0.26.1",
     "@types/bun": "^1.4.4",
     "@types/node": "24",
+    "aws-cdk": "^2.1149.0",
+    "aws-cdk-lib": "^2.277.0",
+    "constructs": "^10.8.1",
     "typescript": "^7.0.2",
     "vite": "^8.3.8"
   }

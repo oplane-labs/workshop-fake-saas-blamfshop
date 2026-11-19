@@ -11,6 +11,23 @@ bun run test       # needs bun run db
 bun run build      # dist/ is the Lambda zip root
 ```
 
+## Deploy
+
+Two CDK stacks. Settings (domain, hosted zone, allowed countries, budget) live in `cdk.json` under `blamforg`.
+
+- `BlamforgEdge` (us-east-1, long-lived): certificate, WAF, CloudFront, DNS alias, $200 budget.
+- `BlamforgApp` (eu-north-1, disposable): Web Function with an `IamAuth` endpoint behind CloudFront OAC, DynamoDB table, runtime role.
+
+```sh
+AWS_PROFILE=dev bun run bootstrap   # once per account: guard-rail policies + a separate CDK toolkit (qualifier blamforg)
+AWS_PROFILE=dev bun run deploy      # build, package for linux-arm64, deploy App, then Edge with the new endpoint domain
+AWS_PROFILE=dev TABLE_NAME=blamforg AWS_REGION=eu-north-1 bun run reset --confirm blamforg   # seed or restore data
+```
+
+`bootstrap` replaces CloudFormation's `AdministratorAccess` with `infra/bootstrap-iam.yaml`. Every role the stacks create must carry the `blamforg-boundary` permissions boundary.
+
+To recover a broken app, run `bun run cdk destroy BlamforgApp`, then `bun run deploy` and `reset`. The edge stack only updates its origin.
+
 - `/` public marketplace, `/shops/:tenantId` per merchant
 - `/signup` mock merchant onboarding with plan and card. Any 12–19 digit card number with a future `MM/YY` expiry and 3–4 digit CVC passes; only brand and last four digits are stored. Creates the tenant, account and billing record in one transaction and logs in.
 - `/login` merchant login. Demo accounts: `slumpa`, `wonkhem`, `fotterhus`, `backoffice`, all with password `abc123`.

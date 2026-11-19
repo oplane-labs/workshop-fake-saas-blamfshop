@@ -33,8 +33,8 @@ export function validateConversation(turns: unknown): { turns: ChatTurn[] } | { 
   return { turns: clean }
 }
 
-// Process-wide hourly token ceiling so a flood cannot run up an unbounded Bedrock bill.
-const MAX_TOKENS_PER_HOUR = 20_000_000
+// Per execution environment; the endpoint caps environments at 2, so the hourly ceiling is twice this.
+const MAX_TOKENS_PER_HOUR = 5_000_000
 let tokensThisHour = 0
 let windowStart = Date.now()
 

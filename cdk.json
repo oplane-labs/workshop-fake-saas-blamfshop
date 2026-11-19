@@ -1,0 +1,15 @@
+{
+  "app": "bun infra/app.ts",
+  "context": {
+    "@aws-cdk/core:bootstrapQualifier": "blamforg",
+    "@aws-cdk/core:permissionsBoundary": { "name": "blamforg-boundary" },
+    "blamforg": {
+      "domainName": "blamforg.labs.oplane.io",
+      "hostedZoneId": "Z02463063E9GGBJ6A3RM9",
+      "appRegion": "eu-north-1",
+      "allowedCountries": ["SE"],
+      "budgetEmail": "carl@oplane.io",
+      "budgetUsd": 200
+    }
+  }
+}

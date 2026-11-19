@@ -1,0 +1,123 @@
+import { randomBytes } from 'node:crypto'
+import { CfnOutput, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib'
+import * as dynamodb from 'aws-cdk-lib/aws-dynamodb'
+import * as iam from 'aws-cdk-lib/aws-iam'
+import * as lambda from 'aws-cdk-lib/aws-lambda'
+import * as logs from 'aws-cdk-lib/aws-logs'
+import { Asset } from 'aws-cdk-lib/aws-s3-assets'
+import type { Construct } from 'constructs'
+import type { Config } from './app.ts'
+
+const CHAT_PROFILE = 'eu.anthropic.claude-haiku-4-5-20251001-v1:0'
+const CHAT_MODEL = 'anthropic.claude-haiku-4-5-20251001-v1:0'
+const ENDPOINT = 'web'
+
+export class AppStack extends Stack {
+  constructor(scope: Construct, id: string, props: StackProps & { config: Config }) {
+    super(scope, id, props)
+
+    const table = new dynamodb.Table(this, 'Table', {
+      tableName: 'blamforg',
+      partitionKey: { name: 'PK', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'SK', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      // One 400 KB image item costs 400 write units, so the cap must sit well above that.
+      maxReadRequestUnits: 2000,
+      maxWriteRequestUnits: 1000,
+      removalPolicy: RemovalPolicy.DESTROY,
+    })
+    table.addGlobalSecondaryIndex({
+      indexName: 'byHash',
+      partitionKey: { name: 'hash', type: dynamodb.AttributeType.STRING },
+      projectionType: dynamodb.ProjectionType.KEYS_ONLY,
+    })
+
+    const logGroup = new logs.LogGroup(this, 'Logs', {
+      logGroupName: '/blamforg/web',
+      retention: logs.RetentionDays.ONE_WEEK,
+      removalPolicy: RemovalPolicy.DESTROY,
+    })
+
+    const profileArn = `arn:aws:bedrock:${this.region}:${this.account}:inference-profile/${CHAT_PROFILE}`
+    const role = new iam.Role(this, 'Runtime', {
+      roleName: 'blamforg-runtime',
+      assumedBy: new iam.ServicePrincipal('lambda.amazonaws.com'),
+      inlinePolicies: {
+        runtime: new iam.PolicyDocument({
+          statements: [
+            new iam.PolicyStatement({
+              actions: ['dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:UpdateItem', 'dynamodb:DeleteItem', 'dynamodb:Query', 'dynamodb:ConditionCheckItem'],
+              resources: [table.tableArn, `${table.tableArn}/index/*`],
+            }),
+            new iam.PolicyStatement({
+              actions: ['bedrock:InvokeModel', 'bedrock:InvokeModelWithResponseStream'],
+              resources: [profileArn],
+            }),
+            new iam.PolicyStatement({
+              actions: ['bedrock:InvokeModel', 'bedrock:InvokeModelWithResponseStream'],
+              resources: [`arn:aws:bedrock:eu-*::foundation-model/${CHAT_MODEL}`],
+              conditions: { StringEquals: { 'bedrock:InferenceProfileArn': profileArn } },
+            }),
+            new iam.PolicyStatement({
+              actions: ['logs:CreateLogStream', 'logs:PutLogEvents'],
+              resources: [`${logGroup.logGroupArn}`, `${logGroup.logGroupArn}:*`],
+            }),
+          ],
+        }),
+      },
+    })
+
+    const code = new Asset(this, 'Code', { path: 'build/web' })
+    const fn = new lambda.CfnWebFunction(this, 'Function', { functionName: 'blamforg' })
+
+    const revision = new lambda.CfnWebFunctionRevision(this, 'Revision', {
+      functionName: fn.ref,
+      buildConfig: {
+        runtimeConfig: { runtime: 'nodejs24.x' },
+        codeConfig: { s3Object: { bucket: code.s3BucketName, key: code.s3ObjectKey } },
+      },
+      serviceConfig: {
+        executionRoleArn: role.roleArn,
+        timeoutSeconds: 60,
+        environmentVariables: {
+          TABLE_NAME: table.tableName,
+          CHAT_MODEL_ID: CHAT_PROFILE,
+          // A new secret per deploy logs everyone out, which is acceptable for a workshop.
+          SESSION_SECRET: randomBytes(32).toString('base64url'),
+        },
+        telemetryConfig: { loggingConfig: { logGroup: logGroup.logGroupName } },
+      },
+    })
+
+    const endpoint = new lambda.CfnWebFunctionEndpoint(this, 'Endpoint', {
+      functionName: fn.ref,
+      endpointName: ENDPOINT,
+      endpointType: 'HomeRegion',
+      // IamAuth plus CloudFront OAC: the Lambda domain rejects unsigned requests, so WAF cannot be bypassed.
+      authType: 'IamAuth',
+      revisionWeights: [{ revisionId: revision.attrRevisionId, weight: 100 }],
+      scalingConfig: { maxEnvironments: 2 },
+      throttleConfig: { rateLimit: 100 },
+    })
+
+    // Any distribution in this dedicated account, so the app stack never needs the edge stack's distribution ID.
+    new lambda.CfnResourcePolicy(this, 'CloudFrontAccess', {
+      resourceArn: fn.attrFunctionArn,
+      policyDocument: {
+        Version: '2012-10-17',
+        Statement: [
+          {
+            Effect: 'Allow',
+            Principal: { Service: 'cloudfront.amazonaws.com' },
+            Action: 'lambda:InvokeWebFunctionEndpoint',
+            Resource: `${fn.attrFunctionArn}/endpoint/${ENDPOINT}`,
+            Condition: { ArnLike: { 'AWS:SourceArn': `arn:aws:cloudfront::${this.account}:distribution/*` } },
+          },
+        ],
+      },
+    })
+
+    new CfnOutput(this, 'EndpointDomain', { value: endpoint.attrDomainName })
+    new CfnOutput(this, 'TableName', { value: table.tableName })
+  }
+}

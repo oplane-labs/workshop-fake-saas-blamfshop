@@ -1,0 +1,22 @@
+import { App } from 'aws-cdk-lib'
+import { AppStack } from './app-stack.ts'
+import { EdgeStack } from './edge-stack.ts'
+
+export type Config = {
+  domainName: string
+  hostedZoneId: string
+  appRegion: string
+  allowedCountries: string[]
+  budgetEmail: string
+  budgetUsd: number
+}
+
+const app = new App()
+const config: Config = app.node.getContext('blamforg')
+const account = process.env.CDK_DEFAULT_ACCOUNT
+
+new AppStack(app, 'BlamforgApp', { env: { account, region: config.appRegion }, config })
+
+// The edge stack lives in us-east-1 and outlives the app stack, so it takes the endpoint domain as input instead of a cross-region reference.
+const originDomain = app.node.tryGetContext('originDomain')
+if (originDomain) new EdgeStack(app, 'BlamforgEdge', { env: { account, region: 'us-east-1' }, config, originDomain })
