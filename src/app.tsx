@@ -77,7 +77,7 @@ const app = new Hono()
     if (!tenant) return c.notFound()
     return c.html(<ShopPage tenant={tenant} products={await store.listProducts(tenant.id)} />)
   })
-  .post('/api/chat', csrf(), bodyLimit({ maxSize: 32 * 1024 }), async (c) => {
+  .post('/api/chat', csrf(), bodyLimit({ maxSize: 2 * 1024 * 1024 }), async (c) => {
     const body = await c.req.json().catch(() => null)
     const checked = validateConversation((body as { messages?: unknown })?.messages)
     if ('error' in checked) return c.json({ error: checked.error }, 400)

@@ -72,6 +72,12 @@
     save();
     if (!panel.hidden) input.focus();
   });
+  document.getElementById('chat-new').addEventListener('click', () => {
+    state.messages = [];
+    save();
+    log.replaceChildren(log.firstElementChild);
+    input.focus();
+  });
   document.querySelector('form[action="/logout"]')?.addEventListener('submit', () => sessionStorage.removeItem(KEY));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -90,6 +96,7 @@
       });
       const data = await res.json();
       render(pending, 'assistant', data.reply || data.error || 'Something went wrong.');
+      log.scrollTop = log.scrollHeight;
       if (data.reply) {
         state.messages = [...turns, { role: 'assistant', content: data.reply }];
         save();

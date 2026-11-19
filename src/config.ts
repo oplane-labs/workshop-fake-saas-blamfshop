@@ -5,7 +5,7 @@ export const config = {
   tableName: process.env.TABLE_NAME ?? (isLocal ? 'mock-saas' : required('TABLE_NAME')),
   dynamoEndpoint: isLocal ? (process.env.DYNAMODB_ENDPOINT ?? 'http://127.0.0.1:8000') : undefined,
   region: process.env.AWS_REGION ?? 'eu-north-1',
-  chatModelId: process.env.CHAT_MODEL_ID ?? 'eu.anthropic.claude-haiku-5-5',
+  chatModelId: process.env.CHAT_MODEL_ID ?? 'eu.anthropic.claude-haiku-4-5-20251001-v1:0',
   // Lazy so scripts that only touch the table (reset) need no session secret.
   get sessionSecret() {
     return process.env.SESSION_SECRET ?? (isLocal ? 'local-dev-session-secret-not-for-prod' : required('SESSION_SECRET'))

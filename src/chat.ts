@@ -6,8 +6,8 @@ import { store } from './store.ts'
 import type { Account } from './types.ts'
 
 export const CHAT = {
-  maxUserMessages: 12,
-  maxMessageChars: 1000,
+  maxUserMessages: 5,
+  maxMessageChars: 64 * 1024,
   maxTokens: 600,
   turns: 5,
   outputTokens: 4000,
@@ -28,25 +28,22 @@ export function validateConversation(turns: unknown): { turns: ChatTurn[] } | { 
   }
   if (clean.at(-1)?.role !== 'user') return { error: 'The last message must be from the user.' }
   if (clean.filter((t) => t.role === 'user').length > CHAT.maxUserMessages) {
-    return { error: `This chat has reached its ${CHAT.maxUserMessages}-message limit. Start a new conversation.` }
+    return { error: `That’s all ${CHAT.maxUserMessages} messages for this chat. Thanks for talking to Blömp! Press “New chat” to start over.` }
   }
   return { turns: clean }
 }
 
-// Process-wide ceiling so a flood cannot run up an unbounded Bedrock bill.
-let callsThisHour = 0
+// Process-wide hourly token ceiling so a flood cannot run up an unbounded Bedrock bill.
+const MAX_TOKENS_PER_HOUR = 20_000_000
+let tokensThisHour = 0
 let windowStart = Date.now()
-const MAX_CALLS_PER_HOUR = 2000
 
-function withinCallBudget(): boolean {
-  const now = Date.now()
-  if (now - windowStart > 3_600_000) {
-    callsThisHour = 0
-    windowStart = now
+function withinTokenBudget(): boolean {
+  if (Date.now() - windowStart > 3_600_000) {
+    tokensThisHour = 0
+    windowStart = Date.now()
   }
-  if (callsThisHour >= MAX_CALLS_PER_HOUR) return false
-  callsThisHour++
-  return true
+  return tokensThisHour < MAX_TOKENS_PER_HOUR
 }
 
 function buildTools() {
@@ -95,7 +92,7 @@ function systemPrompt(account: Account | undefined): string {
 }
 
 export async function runChat(turns: ChatTurn[], account: Account | undefined): Promise<string> {
-  if (!withinCallBudget()) return 'Support chat is busy right now. Please try again in a little while.'
+  if (!withinTokenBudget()) return 'Support chat is busy right now. Please try again in a little while.'
 
   const history = turns.slice(0, -1).map((t) => ({ role: t.role, content: [{ text: t.content }] }))
   const latest = turns.at(-1)!.content
@@ -110,6 +107,7 @@ export async function runChat(turns: ChatTurn[], account: Account | undefined): 
   })
 
   const result = await agent.invoke(latest, { limits: { turns: CHAT.turns, outputTokens: CHAT.outputTokens } })
+  tokensThisHour += result.invocationContext?.usage.totalTokens ?? 0
   const text = result.lastMessage.content
     .filter((b) => b.type === 'textBlock')
     .map((b) => (b as { text: string }).text)

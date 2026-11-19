@@ -1,4 +1,5 @@
 import type { Child } from 'hono/jsx'
+import { CHAT } from './chat.ts'
 import { UPLOAD_ACCEPT, UPLOAD_HINT } from './images.ts'
 import { PLANS } from './plans.ts'
 import { SCOPES, type Account, type ApiKey, type Billing, type Order, type Product, type Tenant } from './types.ts'
@@ -94,7 +95,9 @@ input[type=email] { font: inherit; padding: 8px 12px; border: 1px solid var(--li
 .chat-toggle { position: fixed; bottom: 20px; right: 20px; z-index: 50; background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 999px; padding: 12px 20px; font: inherit; font-weight: 600; cursor: pointer; box-shadow: 0 4px 16px rgba(0,0,0,.2); }
 .chat-panel { position: fixed; bottom: 76px; right: 20px; z-index: 50; width: 380px; max-width: calc(100vw - 40px); height: 460px; max-height: calc(100vh - 110px); background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 8px 32px rgba(0,0,0,.18); display: flex; flex-direction: column; overflow: hidden; }
 .chat-panel[hidden] { display: none; }
-.chat-panel header { background: var(--ink); color: #fff; padding: 12px 16px; font-weight: 600; }
+.chat-panel header { background: var(--ink); color: #fff; padding: 10px 12px 10px 16px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; }
+.chat-new { background: transparent; color: #fff; border: 1px solid #ffffff66; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.chat-new:hover { border-color: #fff; }
 .chat-log { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .chat-msg { padding: 8px 12px; border-radius: 12px; max-width: 85%; white-space: pre-wrap; font-size: 14px; }
 .chat-msg.user { align-self: flex-end; background: var(--accent); color: var(--accent-ink); }
@@ -113,20 +116,23 @@ input[type=email] { font: inherit; padding: 8px 12px; border: 1px solid var(--li
 const eur = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
 const money = (cents: number) => eur.format(cents / 100)
 
+// Static assets are cached for a day; a per-boot version makes browsers fetch the script again after a deploy.
+const assetVersion = Date.now().toString(36)
+
 const ChatWidget = () => (
   <>
     <button id="chat-toggle" class="chat-toggle" aria-label="Open support chat">Chat with Blömp</button>
     <aside id="chat-panel" class="chat-panel" hidden>
-      <header>Blömp · support</header>
+      <header>Blömp · support <button id="chat-new" class="chat-new" type="button">New chat</button></header>
       <div id="chat-log" class="chat-log">
         <div class="chat-msg assistant">Hi, I’m Blömp. Ask me about our furniture or your shop.</div>
       </div>
       <form id="chat-form" class="chat-form">
-        <input id="chat-input" type="text" maxlength={1000} placeholder="Type a message…" autocomplete="off" />
+        <input id="chat-input" type="text" maxlength={CHAT.maxMessageChars} placeholder="Type a message…" autocomplete="off" />
         <button class="btn small" type="submit">Send</button>
       </form>
     </aside>
-    <script src="/js/chat.js" />
+    <script src={`/js/chat.js?v=${assetVersion}`} />
   </>
 )
 
