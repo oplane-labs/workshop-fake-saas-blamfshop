@@ -4,11 +4,11 @@ Mock multi-tenant furniture marketplace. It exists as the target for a fictional
 
 ```sh
 bun install
-bun run db         # DynamoDB Local in Docker, in-memory
-bun run reset      # back to the original state: recreate local table, load src/seed-data.ts
-bun run dev        # http://localhost:5173
-bun run test       # needs bun run db
-bun run build      # dist/ is the Lambda zip root
+bun run db            # DynamoDB Local in Docker, in-memory
+bun run reset:local   # back to the original state: recreate local table, load src/seed-data.ts
+bun run dev           # http://localhost:5173
+bun run test          # needs bun run db
+bun run build         # dist/ is the Lambda zip root
 ```
 
 ## Deploy
@@ -21,8 +21,10 @@ Two CDK stacks. Settings (domain, hosted zone, allowed countries, budget) live i
 ```sh
 AWS_PROFILE=dev bun run bootstrap   # once per account: guard-rail policies + a separate CDK toolkit (qualifier blamforg)
 AWS_PROFILE=dev bun run deploy      # build, package for linux-arm64, deploy App, then Edge with the new endpoint domain
-AWS_PROFILE=dev TABLE_NAME=blamforg AWS_REGION=eu-north-1 bun scripts/reset.ts --confirm blamforg   # seed or restore data (not `bun run reset`, which forces APP_ENV=local)
+AWS_PROFILE=dev bun run reset --confirm blamforg   # wipe and reseed the deployed table
 ```
+
+Every `deploy` creates a new revision with a fresh `SESSION_SECRET`, which signs everyone out. Don't redeploy during a live session unless that's acceptable.
 
 `bootstrap` replaces CloudFormation's `AdministratorAccess` with `infra/bootstrap-iam.yaml`. Every role the stacks create must carry the `blamforg-boundary` permissions boundary.
 
