@@ -40,10 +40,10 @@ export class EdgeStack extends Stack {
     })
 
     const waf = new wafv2.CfnWebACL(this, 'Waf', {
-      name: 'blamforg',
+      name: 'blamfshop',
       scope: 'CLOUDFRONT',
       defaultAction: { allow: {} },
-      visibilityConfig: visibility('blamforg'),
+      visibilityConfig: visibility('blamfshop'),
       rules: [
         {
           name: 'geo-allowlist',
@@ -79,7 +79,7 @@ export class EdgeStack extends Stack {
     })
 
     const distribution = new cloudfront.Distribution(this, 'Distribution', {
-      comment: 'blamforg',
+      comment: 'blamfshop',
       domainNames: [config.domainName],
       certificate,
       webAclId: waf.attrArn,
@@ -105,7 +105,7 @@ export class EdgeStack extends Stack {
     new route53.AaaaRecord(this, 'AliasV6', { zone, target })
 
     new budgets.CfnBudget(this, 'Budget', {
-      budget: { budgetName: 'blamforg', budgetType: 'COST', timeUnit: 'MONTHLY', budgetLimit: { amount: config.budgetUsd, unit: 'USD' } },
+      budget: { budgetName: 'blamfshop', budgetType: 'COST', timeUnit: 'MONTHLY', budgetLimit: { amount: config.budgetUsd, unit: 'USD' } },
       notificationsWithSubscribers: [
         ...[50, 80, 100].map((threshold) => ({ threshold, notificationType: 'ACTUAL' })),
         { threshold: 100, notificationType: 'FORECASTED' },

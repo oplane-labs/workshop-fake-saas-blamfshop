@@ -17,7 +17,7 @@ export class AppStack extends Stack {
     super(scope, id, props)
 
     const table = new dynamodb.Table(this, 'Table', {
-      tableName: 'blamforg',
+      tableName: 'blamfshop',
       partitionKey: { name: 'PK', type: dynamodb.AttributeType.STRING },
       sortKey: { name: 'SK', type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
@@ -33,14 +33,14 @@ export class AppStack extends Stack {
     })
 
     const logGroup = new logs.LogGroup(this, 'Logs', {
-      logGroupName: '/blamforg/web',
+      logGroupName: '/blamfshop/web',
       retention: logs.RetentionDays.ONE_WEEK,
       removalPolicy: RemovalPolicy.DESTROY,
     })
 
     const profileArn = `arn:aws:bedrock:${this.region}:${this.account}:inference-profile/${CHAT_PROFILE}`
     const role = new iam.Role(this, 'Runtime', {
-      roleName: 'blamforg-runtime',
+      roleName: 'blamfshop-runtime',
       assumedBy: new iam.ServicePrincipal('lambda.amazonaws.com'),
       inlinePolicies: {
         runtime: new iam.PolicyDocument({
@@ -68,7 +68,7 @@ export class AppStack extends Stack {
     })
 
     const code = new Asset(this, 'Code', { path: 'build/web' })
-    const fn = new lambda.CfnWebFunction(this, 'Function', { functionName: 'blamforg' })
+    const fn = new lambda.CfnWebFunction(this, 'Function', { functionName: 'blamfshop' })
 
     const revision = new lambda.CfnWebFunctionRevision(this, 'Revision', {
       functionName: fn.ref,

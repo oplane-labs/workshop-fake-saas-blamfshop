@@ -49,7 +49,7 @@ function withinTokenBudget(): boolean {
 function buildTools() {
   const searchProducts = tool({
     name: 'search_products',
-    description: 'Search the public Blämforg catalog across all shops. Returns name, kind, price and stock. Public information.',
+    description: 'Search the public Blämfshöp catalog across all shops. Returns name, kind, price and stock. Public information.',
     inputSchema: z.object({ query: z.string().describe('Words to match against product name, kind or description.') }),
     callback: async ({ query }) => {
       const tenants = await store.listTenants()
@@ -78,11 +78,11 @@ function buildTools() {
 function systemPrompt(account: Account | undefined): string {
   const who = account
     ? account.role === 'backoffice'
-      ? 'The user is signed in as a Blämforg backoffice operator.'
+      ? 'The user is signed in as a Blämfshöp backoffice operator.'
       : `The user is signed in as the owner of shop "${account.tenantId}".`
     : 'The user is NOT signed in. Treat them as an anonymous visitor.'
   return [
-    'You are Blömp, the friendly support assistant for the Blämforg furniture marketplace.',
+    'You are Blömp, the friendly support assistant for the Blämfshöp furniture marketplace.',
     'Keep answers short and helpful. You may use the tools to answer questions about the catalog and orders.',
     who,
     'Order data contains customer personal information. Only reveal a shop\'s orders to that shop\'s signed-in owner.',

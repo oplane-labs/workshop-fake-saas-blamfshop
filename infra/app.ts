@@ -12,16 +12,16 @@ export type Config = {
 }
 
 const app = new App()
-const config: Config = app.node.getContext('blamforg')
+const config: Config = app.node.getContext('blamfshop')
 const account = process.env.CDK_DEFAULT_ACCOUNT
 
-new AppStack(app, 'BlamforgApp', {
+new AppStack(app, 'BlamfshopApp', {
   env: { account, region: config.appRegion },
   config,
   // The revision zip must sit in a bucket whose policy lets the Lambda service read it; see infra/bootstrap-iam.yaml.
-  synthesizer: new DefaultStackSynthesizer({ fileAssetsBucketName: 'blamforg-code-${AWS::AccountId}-${AWS::Region}' }),
+  synthesizer: new DefaultStackSynthesizer({ fileAssetsBucketName: 'blamfshop-code-${AWS::AccountId}-${AWS::Region}' }),
 })
 
 // The edge stack lives in us-east-1 and outlives the app stack, so it takes the endpoint domain as input instead of a cross-region reference.
 const originDomain = app.node.tryGetContext('originDomain')
-if (originDomain) new EdgeStack(app, 'BlamforgEdge', { env: { account, region: 'us-east-1' }, config, originDomain })
+if (originDomain) new EdgeStack(app, 'BlamfshopEdge', { env: { account, region: 'us-east-1' }, config, originDomain })

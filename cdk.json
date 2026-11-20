@@ -1,9 +1,9 @@
 {
   "app": "bun infra/app.ts",
   "context": {
-    "@aws-cdk/core:bootstrapQualifier": "blamforg",
-    "@aws-cdk/core:permissionsBoundary": { "name": "blamforg-boundary" },
-    "blamforg": {
+    "@aws-cdk/core:bootstrapQualifier": "blamfshop",
+    "@aws-cdk/core:permissionsBoundary": { "name": "blamfshop-boundary" },
+    "blamfshop": {
       "domainName": "blamforg.labs.oplane.io",
       "hostedZoneId": "Z02463063E9GGBJ6A3RM9",
       "appRegion": "eu-north-1",

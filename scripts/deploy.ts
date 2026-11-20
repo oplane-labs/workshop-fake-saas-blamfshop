@@ -10,6 +10,6 @@ const { sharp } = (await Bun.file('package.json').json()).dependencies
 await Bun.write(`${pkg}/package.json`, JSON.stringify({ type: 'module', dependencies: { sharp } }))
 await $`bun install --production --no-save --os=linux --cpu=arm64`.cwd(pkg)
 
-await $`bun run cdk deploy BlamforgApp --outputs-file build/outputs.json ${cdkArgs}`
-const { BlamforgApp } = await Bun.file('build/outputs.json').json()
-await $`bun run cdk deploy BlamforgEdge -c originDomain=${BlamforgApp.EndpointDomain} ${cdkArgs}`
+await $`bun run cdk deploy BlamfshopApp --outputs-file build/outputs.json ${cdkArgs}`
+const { BlamfshopApp } = await Bun.file('build/outputs.json').json()
+await $`bun run cdk deploy BlamfshopEdge -c originDomain=${BlamfshopApp.EndpointDomain} ${cdkArgs}`

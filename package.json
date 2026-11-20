@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "db": "docker compose up -d",
-    "reset": "TABLE_NAME=blamforg AWS_REGION=eu-north-1 bun scripts/reset.ts",
+    "reset": "TABLE_NAME=blamfshop AWS_REGION=eu-north-1 bun scripts/reset.ts",
     "reset:local": "APP_ENV=local bun scripts/reset.ts",
     "dev": "APP_ENV=local vite",
     "build": "vite build",

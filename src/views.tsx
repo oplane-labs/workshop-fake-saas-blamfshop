@@ -141,17 +141,17 @@ const Layout = ({ title, children }: { title: string; children: Child }) => (
     <head>
       <meta charset="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
-      <title>{title} · Blämforg</title>
+      <title>{title} · Blämfshöp</title>
       {/* Constant CSS, no user input: JSX would escape the quotes in font-family. */}
       <style dangerouslySetInnerHTML={{ __html: css }} />
     </head>
     <body>
       <header class="top">
         <div class="wrap">
-          <a class="logo" href="/"><span>B</span>lämforg</a>
+          <a class="logo" href="/"><span>B</span>lämfshöp</a>
           <nav style="display:flex;gap:24px;flex:1">
             <a href="/#shops">Shops</a>
-            <a href="/#sell">Sell on Blämforg</a>
+            <a href="/#sell">Sell on Blämfshöp</a>
             <a class="right" href="/login">Merchant login</a>
           </nav>
         </div>
@@ -159,8 +159,8 @@ const Layout = ({ title, children }: { title: string; children: Child }) => (
       {children}
       <footer>
         <div class="wrap">
-          © 2026 Blämforg AB · Every item ships with a personality. Personalities are non-refundable. ·{' '}
-          <span class="mono">api.blamforg/v1</span>
+          © 2026 Blämfshöp AB · Every item ships with a personality. Personalities are non-refundable. ·{' '}
+          <span class="mono">api.blamfshop/v1</span>
         </div>
       </footer>
       <ChatWidget />
@@ -202,7 +202,7 @@ export const HomePage = ({ shops, featured }: { shops: Shop[]; featured: { p: Pr
       <div class="wrap">
         <div>
           <h1>Furniture that’s a little off.</h1>
-          <p>Blämforg is the marketplace for independent makers of sofas that slump, shelves that lean and pots that walk away. Buy something odd, or open a shop and sell to a few million people who like odd.</p>
+          <p>Blämfshöp is the marketplace for independent makers of sofas that slump, shelves that lean and pots that walk away. Buy something odd, or open a shop and sell to a few million people who like odd.</p>
           <div class="ctas">
             <a class="btn" href="#featured">Shop the catalog</a>
             <a class="btn ghost" href="/signup">Open your shop</a>
@@ -230,7 +230,7 @@ export const HomePage = ({ shops, featured }: { shops: Shop[]; featured: { p: Pr
 
     <section id="shops" style="padding-top:0">
       <div class="wrap">
-        <h2>Shops on Blämforg</h2>
+        <h2>Shops on Blämfshöp</h2>
         <p class="lead">Independent merchants, one checkout.</p>
         <div class="shops">
           {shops.map(({ tenant, products }) => (
@@ -249,7 +249,7 @@ export const HomePage = ({ shops, featured }: { shops: Shop[]; featured: { p: Pr
 
     <section id="sell" class="sell">
       <div class="wrap">
-        <h2>Run your whole shop on Blämforg</h2>
+        <h2>Run your whole shop on Blämfshöp</h2>
         <p class="lead">Everything a furniture brand needs, from the first listing to the 10,000th delivery. Plug in your own tools through the integration API.</p>
         <div class="services">
           {services.map(([title, text, stat]) => (
@@ -342,7 +342,7 @@ export const SignupPage = ({ values, errors }: { values: SignupValues; errors?: 
           <label>Shop name <input type="text" name="shopName" value={values.shopName} required minlength={2} maxlength={40} placeholder="e.g. Grömbla Goods" /></label>
           <label>
             Shop ID <input type="text" name="shopId" value={values.shopId} required pattern="[a-z0-9-]{3,30}" maxlength={30} placeholder="e.g. grombla" autocomplete="username" />
-            <span class="kind">Used for your login and your shop address: blamforg/shops/&lt;shop-id&gt;. Lowercase letters, digits and dashes.</span>
+            <span class="kind">Used for your login and your shop address: blamfshop/shops/&lt;shop-id&gt;. Lowercase letters, digits and dashes.</span>
           </label>
           <label>Tagline <input type="text" name="tagline" value={values.tagline} maxlength={80} placeholder="Optional" /></label>
 
@@ -351,7 +351,7 @@ export const SignupPage = ({ values, errors }: { values: SignupValues; errors?: 
           <label>Password <input type="password" name="password" required minlength={8} maxlength={128} autocomplete="new-password" /><span class="kind">At least 8 characters.</span></label>
 
           <h3>Payment</h3>
-          <p class="kind" style="margin:0">You won’t be charged until your trial ends. Payments are processed by Blämforg Pay; we only keep the last four digits.</p>
+          <p class="kind" style="margin:0">You won’t be charged until your trial ends. Payments are processed by Blämfshöp Pay; we only keep the last four digits.</p>
           <label>Name on card <input type="text" name="cardName" value={values.cardName} required maxlength={80} autocomplete="cc-name" /></label>
           <label>Card number <input type="text" name="cardNumber" required inputmode="numeric" autocomplete="cc-number" placeholder="1234 5678 9012 3456" maxlength={23} /></label>
           <div style="display:flex;gap:16px">
@@ -380,7 +380,7 @@ export const LoginPage = ({ error, username }: { error?: string; username?: stri
           <input type="password" name="password" placeholder="Password" required autocomplete="current-password" />
           <button class="btn">Log in</button>
         </form>
-        <p class="kind">New to Blämforg? <a href="/signup">Open your shop</a></p>
+        <p class="kind">New to Blämfshöp? <a href="/signup">Open your shop</a></p>
       </div>
     </section>
   </Layout>
@@ -389,7 +389,7 @@ export const LoginPage = ({ error, username }: { error?: string; username?: stri
 export const BackofficePage = ({ account, tenants }: { account: Account; tenants: Tenant[] }) => (
   <Console title="Backoffice" account={account}>
     <h2>Backoffice</h2>
-    <p class="lead">All merchants on Blämforg.</p>
+    <p class="lead">All merchants on Blämfshöp.</p>
     <table>
       <tr><th>Merchant</th><th>Tenant ID</th></tr>
       {tenants.map((t) => (
@@ -548,7 +548,7 @@ type KeyIssuedProps = TenantCtx & { apiKey: ApiKey; secret: string }
 export const KeyIssuedPage = ({ account, tenant, base, apiKey, secret }: KeyIssuedProps) => (
   <Console title="Key issued" account={account}>
     <h2>Key issued for {tenant.name}</h2>
-    <p class="lead">Copy it now. Blämforg stores only a hash and cannot show it again.</p>
+    <p class="lead">Copy it now. Blämfshöp stores only a hash and cannot show it again.</p>
     <code class="secret">{secret}</code>
     <p>{apiKey.label} · {apiKey.scopes.map((s) => <span class="pill">{s}</span>)}</p>
     <p><a href={base}>← Back to {tenant.name}</a></p>
