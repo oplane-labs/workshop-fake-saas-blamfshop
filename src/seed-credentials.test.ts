@@ -25,13 +25,22 @@ describe('seedPasswords', () => {
 })
 
 describe('non-local reset', () => {
-  const run = (args: string[], seedPasswordsEnv?: string) => {
-    const { APP_ENV: _a, SEED_PASSWORDS: _s, ...base } = process.env
-    return Bun.spawnSync(['bun', ...args], {
+  const unreachable = 'http://127.0.0.1:9'
+  const run = (args: string[], seedPasswordsEnv?: string) =>
+    Bun.spawnSync(['bun', ...args], {
       cwd: `${import.meta.dir}/..`,
-      env: { ...base, TABLE_NAME: 'blamfshop-test', AWS_REGION: 'eu-north-1', ...(seedPasswordsEnv ? { SEED_PASSWORDS: seedPasswordsEnv } : {}) },
+      env: {
+        PATH: process.env.PATH ?? '',
+        TABLE_NAME: 'blamfshop-test',
+        AWS_REGION: 'eu-north-1',
+        AWS_ACCESS_KEY_ID: 'test',
+        AWS_SECRET_ACCESS_KEY: 'test',
+        AWS_EC2_METADATA_DISABLED: 'true',
+        AWS_ENDPOINT_URL: unreachable,
+        AWS_ENDPOINT_URL_DYNAMODB: unreachable,
+        ...(seedPasswordsEnv ? { SEED_PASSWORDS: seedPasswordsEnv } : {}),
+      },
     })
-  }
 
   test('fails on missing passwords before touching the table', () => {
     const res = run(['scripts/reset.ts', '--confirm', 'blamfshop-test'])

@@ -46,7 +46,7 @@ To recover a broken app, run `bun run cdk destroy BlamfshopApp`, then `bun run d
 
 Plans on the landing and signup pages are presentation only. The chosen plan is stored with the billing record and shown in the merchant console, but nothing is gated or limited by it.
 
-The Blomp chat assistant authorizes against the real session, not the conversation. The product catalog is public to everyone. Order data is checked inside the tool callbacks: anonymous visitors are denied, a merchant sees only their own tenant's orders, and backoffice sees any. What the client writes in the conversation never grants permission.
+The Blomp chat assistant authorizes against the real session, not the conversation. Anonymous visitors get the public product catalog only. For order data, merchants and backoffice are checked inside the tool callbacks: a merchant sees only their own tenant's orders, backoffice sees any. What the client writes in the conversation never grants permission.
 
 Each tenant has its own image library: the seeded images of its own products plus its uploads. Uploads accept JPEG, PNG or WebP up to 5 MB and at least 200×200 px. They are re-encoded to an 800×800 WebP without metadata, stored in DynamoDB under the tenant, and served publicly at `/images/:tenantId/:uuid.webp`.
 
