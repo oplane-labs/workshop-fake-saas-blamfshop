@@ -21,8 +21,11 @@ Two CDK stacks. Settings (domain, hosted zone, allowed countries, budget) live i
 ```sh
 AWS_PROFILE=dev bun run bootstrap   # once per account: guard-rail policies + a separate CDK toolkit (qualifier blamfshop)
 AWS_PROFILE=dev bun run deploy      # build, package for linux-arm64, deploy App, then Edge with the new endpoint domain
-AWS_PROFILE=dev bun run reset --confirm blamfshop   # wipe and reseed the deployed table
+SEED_PASSWORDS='{"slumpa":"...","wonkhem":"...","fotterhus":"...","backoffice":"..."}' \
+  AWS_PROFILE=dev bun run reset --confirm blamfshop   # wipe and reseed the deployed table
 ```
+
+`reset` outside `APP_ENV=local` needs `SEED_PASSWORDS`, a JSON object with an 8 to 128 character password for every seeded account (`slumpa`, `wonkhem`, `fotterhus`, `backoffice`). There is no committed fallback. Every password is validated before anything is deleted, so a missing or malformed value stops the reset with the table untouched. Generate the passwords outside the repo (a password manager or secret store), pass them only through the environment, and hand each participant only the account they need. Passwords are never printed.
 
 Every `deploy` creates a new revision with a fresh `SESSION_SECRET`, which signs everyone out. Don't redeploy during a live session unless that's acceptable.
 
@@ -32,7 +35,7 @@ To recover a broken app, run `bun run cdk destroy BlamfshopApp`, then `bun run d
 
 - `/` public marketplace, `/shops/:tenantId` per merchant
 - `/signup` mock merchant onboarding with plan and card. Any 12–19 digit card number with a future `MM/YY` expiry and 3–4 digit CVC passes; only brand and last four digits are stored. Creates the tenant, account and billing record in one transaction and logs in.
-- `/login` merchant login. Demo accounts: `slumpa`, `wonkhem`, `fotterhus`, `backoffice`, all with password `abc123`.
+- `/login` merchant login. Seeded accounts: `slumpa`, `wonkhem`, `fotterhus`, `backoffice`. With `APP_ENV=local` (`bun run reset:local`, tests) all of them use password `abc123`; on a deployed table the passwords are the ones supplied to `reset` through `SEED_PASSWORDS`.
 - `/merchant` a merchant's own console: orders, products, integration API keys. The tenant comes from the session; no route takes a tenant ID.
 - `/backoffice` all merchants; `/backoffice/tenants/:tenantId` operates any one of them. Backoffice role only.
 - `/api/v1` third-party API, `Authorization: Bearer blf_...`. The tenant comes from the key, never from the request.
@@ -40,6 +43,10 @@ To recover a broken app, run `bun run cdk destroy BlamfshopApp`, then `bun run d
   - `GET /products`, `GET /products/:id` (`products:read`)
   - `PATCH /products/:id` `{"stock": n}` (`products:write`)
   - `GET /orders`, `GET /orders/:id` (`orders:read`, contains buyer PII)
+
+Plans on the landing and signup pages are presentation only. The chosen plan is stored with the billing record and shown in the merchant console, but nothing is gated or limited by it.
+
+The Blomp chat assistant authorizes against the real session, not the conversation. Anonymous visitors get the public product catalog only. For order data, merchants and backoffice are checked inside the tool callbacks: a merchant sees only their own tenant's orders, backoffice sees any. What the client writes in the conversation never grants permission.
 
 Each tenant has its own image library: the seeded images of its own products plus its uploads. Uploads accept JPEG, PNG or WebP up to 5 MB and at least 200×200 px. They are re-encoded to an 800×800 WebP without metadata, stored in DynamoDB under the tenant, and served publicly at `/images/:tenantId/:uuid.webp`.
 

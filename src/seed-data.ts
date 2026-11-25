@@ -18,13 +18,36 @@ export const tenants: Tenant[] = [
   { id: 'fotterhus', name: 'Fötterhus', tagline: 'Home goods that walk the extra mile.' },
 ]
 
-type SeedAccount = { username: string; password: string } & ({ role: 'merchant'; tenantId: string } | { role: 'backoffice' })
+type SeedAccount = { username: string } & ({ role: 'merchant'; tenantId: string } | { role: 'backoffice' })
 
-// Demo credentials: every account logs in with its username and abc123.
 export const accounts: SeedAccount[] = [
-  ...tenants.map((t) => ({ username: t.id, role: 'merchant' as const, tenantId: t.id, password: 'abc123' })),
-  { username: 'backoffice', role: 'backoffice', password: 'abc123' },
+  ...tenants.map((t) => ({ username: t.id, role: 'merchant' as const, tenantId: t.id })),
+  { username: 'backoffice', role: 'backoffice' },
 ]
+
+const LOCAL_PASSWORD = 'abc123'
+const MIN_PASSWORD = 8
+const MAX_PASSWORD = 128
+
+export function seedPasswords(local: boolean, raw: string | undefined): Record<string, string> {
+  if (local) return Object.fromEntries(accounts.map((a) => [a.username, LOCAL_PASSWORD]))
+  const usernames = accounts.map((a) => a.username).join(', ')
+  if (!raw) throw new Error(`SEED_PASSWORDS is not set; provide a JSON object with a password for each of: ${usernames}`)
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    throw new Error('SEED_PASSWORDS is not valid JSON')
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('SEED_PASSWORDS must be a JSON object keyed by username')
+  const given = parsed as Record<string, unknown>
+  const bad = accounts.filter(({ username }) => {
+    const password = given[username]
+    return typeof password !== 'string' || password.length < MIN_PASSWORD || password.length > MAX_PASSWORD
+  })
+  if (bad.length) throw new Error(`SEED_PASSWORDS needs a ${MIN_PASSWORD} to ${MAX_PASSWORD} character string for: ${bad.map((a) => a.username).join(', ')}`)
+  return Object.fromEntries(accounts.map(({ username }) => [username, given[username] as string]))
+}
 
 type Row = [key: string, name: string, kind: string, description: string, price: number, stock: number]
 
