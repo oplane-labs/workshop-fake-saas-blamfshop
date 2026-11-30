@@ -24,12 +24,12 @@ Requires Bun and Docker.
 
 ```sh
 bun install
-bun run db
-bun run reset:local
 bun run dev
 ```
 
-Open http://localhost:5173. Run `bun run test` with DynamoDB Local still running.
+`bun run dev` starts DynamoDB Local, loads the seed data and serves http://localhost:5173. Ctrl+C stops the app and the database. The database is in-memory, so every start begins from fresh seed data.
+
+Tests need the database without the app: run `bun run db`, then `bun run test`.
 
 ## Deployment
 
