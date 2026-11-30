@@ -458,8 +458,10 @@ export const OrderPlacedPage = ({ id, email, lines }: { id: string; email: strin
   <Layout title="Order placed">
     <section>
       <div class="wrap" style="max-width:960px">
-        <h2>Thanks, your order is placed</h2>
-        <p class="lead">Order <code>{id}</code>. A confirmation is on its way to {email}.</p>
+        <h2>Thank you for your order</h2>
+        <p class="lead">
+          Your order has been placed with order number <code>{id}</code>. You will receive a separate confirmation email at {email}.
+        </p>
         <CartTable lines={lines} shipping />
         <p><a class="btn ghost" href="/">Keep shopping</a></p>
       </div>
