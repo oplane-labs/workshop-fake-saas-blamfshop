@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { randomInt } from 'node:crypto'
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { csrf } from 'hono/csrf'
@@ -18,7 +18,11 @@ async function loadCart(c: Context): Promise<CartLine[]> {
   })
 }
 
-const euros = (cents: number) => `€${cents / 100}`
+// No 0/O or 1/I/L, so the number survives being read out over the phone.
+const ID_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
+const orderId = () => `BL-${Array.from({ length: 6 }, () => ID_ALPHABET[randomInt(ID_ALPHABET.length)]).join('')}`
+
+const euros =(cents: number) => `€${cents / 100}`
 
 const smallBody = bodyLimit({ maxSize: 64 * 1024 })
 
@@ -78,7 +82,7 @@ export const checkout = new Hono()
     ].filter(Boolean)
     if (errors.length) return c.html(<CheckoutPage lines={lines} values={values} errors={errors} />, 400)
 
-    const id = randomUUID()
+    const id = orderId()
     const createdAt = new Date().toISOString()
     const buyer = { name: values.name, email: values.email, address: values.address }
     // Same order ID under every merchant, but each merchant's copy holds only its own items and total.

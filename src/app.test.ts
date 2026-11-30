@@ -319,7 +319,7 @@ describe('cart and checkout', () => {
 
     const res = await s.post('/checkout', buyer)
     expect(res.status).toBe(200)
-    const id = (await res.text()).match(/order number <code>([0-9a-f-]{36})<\/code>/)![1]
+    const id = (await res.text()).match(/order number <code>(BL-[2-9A-HJKMNP-Z]{6})<\/code>/)![1]
     expect(await (await s.cart()).text()).toContain('Your cart is empty')
 
     const slumpaKey = await issueKey((await login('slumpa')).cookie, '/merchant', ['orders:read'])
