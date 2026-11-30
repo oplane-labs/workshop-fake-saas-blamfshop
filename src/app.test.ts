@@ -294,15 +294,27 @@ describe('cart and checkout', () => {
       if (set) cookie = set.split(';')[0]
       return res
     }
-    return { post, add: (tenantId: string, productId: string) => post('/cart/add', { tenantId, productId }), cart: () => as(cookie).get('/cart') }
+    const get = (path: string) => as(cookie).get(path)
+    return { post, get, add: (tenantId: string, productId: string) => post('/cart/add', { tenantId, productId }), cart: () => get('/cart') }
   }
+
+  test('script-driven add answers with the new item count', async () => {
+    const res = await app.request('/cart/add', { method: 'POST', body: form({ tenantId: 'wonkhem', productId: GLOGGMUGG }), headers: { origin, accept: 'application/json' } })
+    expect(await res.json()).toEqual({ count: 1 })
+    expect(await (await as('').get('/')).text()).toContain('<span id="cart-count" class="count" hidden="">0</span>')
+  })
 
   test('one order across merchants, each merchant sees only its own items', async () => {
     const s = shopper()
     await s.add('slumpa', TJARVIK)
     await s.add('slumpa', TJARVIK)
     await s.add('wonkhem', GLOGGMUGG)
-    expect(await (await s.cart()).text()).toContain('GLÖGGMUGG')
+    const cartPage = await (await s.cart()).text()
+    expect(cartPage).toContain('GLÖGGMUGG')
+    expect(cartPage).toContain('<span id="cart-count" class="count">3</span>')
+    const checkoutPage = await (await s.get('/checkout')).text()
+    expect(checkoutPage).toContain('<td>€99</td>')
+    expect(checkoutPage).toContain('Place order · €1,011')
     const before = { tjarvik: (await store.getProduct('slumpa', TJARVIK))!.stock, mugg: (await store.getProduct('wonkhem', GLOGGMUGG))!.stock }
 
     const res = await s.post('/checkout', buyer)
@@ -343,7 +355,8 @@ describe('cart and checkout', () => {
 
   test('bad input is rejected and the card number is not echoed', async () => {
     const s = shopper()
-    expect((await s.post('/checkout', buyer)).status).toBe(400)
+    expect((await s.post('/checkout', buyer)).headers.get('location')).toBe('/cart')
+    expect((await s.get('/checkout')).headers.get('location')).toBe('/cart')
     await s.add('wonkhem', GLOGGMUGG)
     for (const bad of [{ cardNumber: '1234' }, { expiry: '01/20' }, { email: 'nope' }, { address: '' }]) {
       const res = await s.post('/checkout', { ...buyer, ...bad })

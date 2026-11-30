@@ -1,4 +1,6 @@
+import { getContext } from 'hono/context-storage'
 import type { Child } from 'hono/jsx'
+import { cartTotal, itemCount, readCart, SHIPPING_CENTS, type CartLine } from './cart.ts'
 import { CHAT } from './chat.ts'
 import { UPLOAD_ACCEPT, UPLOAD_HINT } from './images.ts'
 import { PLANS } from './plans.ts'
@@ -110,6 +112,11 @@ input[type=email] { font: inherit; padding: 8px 12px; border: 1px solid var(--li
 .chat-msg td, .chat-msg th { padding: 4px 6px; white-space: nowrap; }
 .chat-form { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); }
 .chat-form input { flex: 1; font: inherit; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.count { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
+.count[hidden] { display: none; }
+.add-form { position: relative; }
+.tip { position: absolute; bottom: calc(100% + 8px); left: 0; background: var(--ink); color: #fff; font-size: 13px; padding: 6px 10px; border-radius: 8px; white-space: nowrap; pointer-events: none; animation: tip 2s ease forwards; }
+@keyframes tip { 0% { opacity: 0; transform: translateY(4px); } 10%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 @media (max-width: 860px) { .hero .wrap, .shops, .services, .plans, .stats { grid-template-columns: 1fr; } .hero h1 { font-size: 40px; } }
 `
 
@@ -133,8 +140,18 @@ const ChatWidget = () => (
       </form>
     </aside>
     <script src={`/js/chat.js?v=${assetVersion}`} />
+    <script src={`/js/cart.js?v=${assetVersion}`} />
   </>
 )
+
+const CartLink = () => {
+  const count = itemCount(readCart(getContext()))
+  return (
+    <a class="right" href="/cart">
+      Cart <span id="cart-count" class="count" hidden={!count}>{count}</span>
+    </a>
+  )
+}
 
 const Layout = ({ title, children }: { title: string; children: Child }) => (
   <html lang="en">
@@ -152,7 +169,7 @@ const Layout = ({ title, children }: { title: string; children: Child }) => (
           <nav style="display:flex;gap:24px;flex:1">
             <a href="/#shops">Shops</a>
             <a href="/#sell">Sell on Blämfshöp</a>
-            <a class="right" href="/cart">Cart</a>
+            <CartLink />
             <a href="/login">Merchant login</a>
           </nav>
         </div>
@@ -188,7 +205,7 @@ const ProductCard = ({ p, shop }: { p: Product; shop?: string }) => (
         {money(p.priceCents)}
         <small>{p.stock > 0 ? `${p.stock} in stock` : 'sold out'}</small>
       </span>
-      <form method="post" action="/cart/add">
+      <form class="add-form" method="post" action="/cart/add">
         <ProductKey p={p} />
         <button class="btn small" disabled={p.stock <= 0}>Add to cart</button>
       </form>
@@ -341,12 +358,16 @@ const CardFields = ({ values }: { values: { cardName?: string; expiry?: string }
   </>
 )
 
-export type CartLine = { product: Product; shop: string; quantity: number }
 export type CheckoutValues = { name?: string; email?: string; address?: string; cardName?: string; expiry?: string }
 
-export const cartTotal = (lines: CartLine[]) => lines.reduce((sum, l) => sum + l.product.priceCents * l.quantity, 0)
+const SumRow = ({ label, cents, strong = false }: { label: string; cents: number; strong?: boolean }) => (
+  <tr>
+    <td colspan={5}>{strong ? <strong>{label}</strong> : label}</td>
+    <td>{strong ? <strong>{money(cents)}</strong> : money(cents)}</td>
+  </tr>
+)
 
-const CartTable = ({ lines, editable = false }: { lines: CartLine[]; editable?: boolean }) => (
+const CartTable = ({ lines, editable = false, shipping = false }: { lines: CartLine[]; editable?: boolean; shipping?: boolean }) => (
   <table>
     <tr><th></th><th>Item</th><th>Shop</th><th>Price</th><th>Quantity</th><th>Subtotal</th></tr>
     {lines.map(({ product: p, shop, quantity }) => (
@@ -372,38 +393,62 @@ const CartTable = ({ lines, editable = false }: { lines: CartLine[]; editable?: 
           ) : (
             quantity
           )}
-          {editable && quantity > p.stock && <span class="kind">{p.stock > 0 ? `Only ${p.stock} in stock` : 'Sold out'}</span>}
+          {quantity > p.stock && <span class="kind">{p.stock > 0 ? ` Only ${p.stock} in stock` : ' Sold out'}</span>}
         </td>
         <td>{money(p.priceCents * quantity)}</td>
       </tr>
     ))}
-    <tr><td colspan={5}><strong>Total</strong></td><td><strong>{money(cartTotal(lines))}</strong></td></tr>
+    {shipping ? (
+      <>
+        <SumRow label="Subtotal" cents={cartTotal(lines)} />
+        <SumRow label="Shipping (flat rate)" cents={SHIPPING_CENTS} />
+        <SumRow label="Total" cents={cartTotal(lines) + SHIPPING_CENTS} strong />
+      </>
+    ) : (
+      <SumRow label="Subtotal" cents={cartTotal(lines)} strong />
+    )}
   </table>
 )
 
-export const CartPage = ({ lines, values = {}, errors }: { lines: CartLine[]; values?: CheckoutValues; errors?: string[] }) => (
+export const CartPage = ({ lines }: { lines: CartLine[] }) => (
   <Layout title="Cart">
     <section>
       <div class="wrap" style="max-width:960px">
         <h2>Your cart</h2>
-        {errors && <ul style="color:var(--accent);font-weight:600">{errors.map((e) => <li>{e}</li>)}</ul>}
         {lines.length ? (
           <>
             <CartTable lines={lines} editable />
-            <form class="stack" method="post" action="/checkout" autocomplete="on">
-              <h3>Shipping</h3>
-              <label>Full name <input type="text" name="name" value={values.name} required maxlength={80} autocomplete="name" /></label>
-              <label>Email <input type="email" name="email" value={values.email} required maxlength={120} autocomplete="email" /></label>
-              <label>Address <input type="text" name="address" value={values.address} required maxlength={200} autocomplete="street-address" /></label>
-              <h3>Payment</h3>
-              <p class="kind" style="margin:0">Payments are processed by Blämfshöp Pay. Each shop ships its own items.</p>
-              <CardFields values={values} />
-              <div><button class="btn">Place order · {money(cartTotal(lines))}</button></div>
-            </form>
+            <div class="actions">
+              <a class="btn" href="/checkout">Go to checkout</a>
+              <span class="kind">Flat {money(SHIPPING_CENTS)} shipping is added at checkout.</span>
+            </div>
           </>
         ) : (
           <p class="lead">Your cart is empty. <a href="/#featured">Browse the catalog</a>.</p>
         )}
+      </div>
+    </section>
+  </Layout>
+)
+
+export const CheckoutPage = ({ lines, values = {}, errors }: { lines: CartLine[]; values?: CheckoutValues; errors?: string[] }) => (
+  <Layout title="Checkout">
+    <section>
+      <div class="wrap" style="max-width:960px">
+        <h2>Checkout</h2>
+        {errors && <ul style="color:var(--accent);font-weight:600">{errors.map((e) => <li>{e}</li>)}</ul>}
+        <CartTable lines={lines} shipping />
+        <p><a href="/cart">← Edit cart</a></p>
+        <form class="stack" method="post" action="/checkout" autocomplete="on">
+          <h3>Shipping</h3>
+          <label>Full name <input type="text" name="name" value={values.name} required maxlength={80} autocomplete="name" /></label>
+          <label>Email <input type="email" name="email" value={values.email} required maxlength={120} autocomplete="email" /></label>
+          <label>Address <input type="text" name="address" value={values.address} required maxlength={200} autocomplete="street-address" /></label>
+          <h3>Payment</h3>
+          <p class="kind" style="margin:0">Payments are processed by Blämfshöp Pay. Blämfshöp Logistics ships the whole order.</p>
+          <CardFields values={values} />
+          <div><button class="btn">Place order · {money(cartTotal(lines) + SHIPPING_CENTS)}</button></div>
+        </form>
       </div>
     </section>
   </Layout>
@@ -415,14 +460,14 @@ export const OrderPlacedPage = ({ id, email, lines }: { id: string; email: strin
       <div class="wrap" style="max-width:960px">
         <h2>Thanks, your order is placed</h2>
         <p class="lead">Order <code>{id}</code>. A confirmation is on its way to {email}.</p>
-        <CartTable lines={lines} />
+        <CartTable lines={lines} shipping />
         <p><a class="btn ghost" href="/">Keep shopping</a></p>
       </div>
     </section>
   </Layout>
 )
 
-export type SignupValues ={ plan: string; shopName?: string; shopId?: string; tagline?: string; email?: string; cardName?: string; expiry?: string }
+export type SignupValues = { plan: string; shopName?: string; shopId?: string; tagline?: string; email?: string; cardName?: string; expiry?: string }
 
 export const SignupPage = ({ values, errors }: { values: SignupValues; errors?: string[] }) => (
   <Layout title="Open your shop">

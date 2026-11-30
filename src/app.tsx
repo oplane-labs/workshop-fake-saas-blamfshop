@@ -1,11 +1,12 @@
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import { contextStorage } from 'hono/context-storage'
 import { csrf } from 'hono/csrf'
 import { HTTPException } from 'hono/http-exception'
 import { secureHeaders } from 'hono/secure-headers'
 import { requireApiKey, requireScope, type ApiEnv } from './apikeys.ts'
 import { readAccount } from './auth.ts'
-import { cart } from './cart.tsx'
+import { checkout } from './checkout.tsx'
 import { runChat, validateConversation } from './chat.ts'
 import { backoffice, login, merchant } from './console.tsx'
 import { signup } from './signup.tsx'
@@ -46,6 +47,8 @@ const api = new Hono<ApiEnv>()
   })
 
 const app = new Hono()
+  // Lets the shared page layout read the cart cookie without every page passing it down.
+  .use(contextStorage())
   .use(secureHeaders({ crossOriginResourcePolicy: false }))
   // secureHeaders overwrites unconditionally; default to same-origin but let public image routes opt out.
   .use(async (c, next) => {
@@ -92,7 +95,7 @@ const app = new Hono()
   })
   .route('/', login)
   .route('/', signup)
-  .route('/', cart)
+  .route('/', checkout)
   .route('/merchant', merchant)
   .route('/backoffice', backoffice)
   .route('/api/v1', api)
