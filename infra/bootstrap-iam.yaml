@@ -54,15 +54,21 @@ Resources:
           - Sid: CdkPublishesAssets
             Effect: Allow
             Principal:
-              AWS: !Sub arn:aws:iam::${AWS::AccountId}:role/cdk-blamfshop-file-publishing-role-${AWS::AccountId}-${AppRegion}
+              AWS: !Sub arn:aws:iam::${AWS::AccountId}:root
             Action: [s3:GetObject*, s3:GetBucket*, s3:List*, s3:PutObject*, s3:Abort*]
             Resource: [!GetAtt CodeBucket.Arn, !Sub '${CodeBucket.Arn}/*']
+            Condition:
+              ArnEquals:
+                aws:PrincipalArn: !Sub arn:aws:iam::${AWS::AccountId}:role/cdk-blamfshop-file-publishing-role-${AWS::AccountId}-${AppRegion}
           - Sid: CdkDeployReadsTemplate
             Effect: Allow
             Principal:
-              AWS: !Sub arn:aws:iam::${AWS::AccountId}:role/cdk-blamfshop-deploy-role-${AWS::AccountId}-${AppRegion}
+              AWS: !Sub arn:aws:iam::${AWS::AccountId}:root
             Action: [s3:GetObject, s3:GetObjectVersion]
             Resource: !Sub ${CodeBucket.Arn}/*
+            Condition:
+              ArnEquals:
+                aws:PrincipalArn: !Sub arn:aws:iam::${AWS::AccountId}:role/cdk-blamfshop-deploy-role-${AWS::AccountId}-${AppRegion}
           - Sid: TlsOnly
             Effect: Deny
             Principal: '*'
