@@ -280,6 +280,81 @@ describe('signup', () => {
   })
 })
 
+describe('cart and checkout', () => {
+  const buyer = { name: 'Ada Buyer', email: 'ada@example.com', address: '1 Test St, Testville', cardName: 'Ada Buyer', cardNumber: '1111 2222 3333 4444', expiry: '12/30', cvc: '123' }
+  const TJARVIK = seedProductId('slumpa', 'tjarvik')
+  const SNORKELBANK = seedProductId('slumpa', 'snorkelbank')
+  const GLOGGMUGG = seedProductId('wonkhem', 'gloggmugg')
+
+  const shopper = () => {
+    let cookie = ''
+    const post = async (path: string, fields: Record<string, string>) => {
+      const res = await as(cookie).post(path, fields)
+      const set = res.headers.get('set-cookie')
+      if (set) cookie = set.split(';')[0]
+      return res
+    }
+    return { post, add: (tenantId: string, productId: string) => post('/cart/add', { tenantId, productId }), cart: () => as(cookie).get('/cart') }
+  }
+
+  test('one order across merchants, each merchant sees only its own items', async () => {
+    const s = shopper()
+    await s.add('slumpa', TJARVIK)
+    await s.add('slumpa', TJARVIK)
+    await s.add('wonkhem', GLOGGMUGG)
+    expect(await (await s.cart()).text()).toContain('GLÖGGMUGG')
+    const before = { tjarvik: (await store.getProduct('slumpa', TJARVIK))!.stock, mugg: (await store.getProduct('wonkhem', GLOGGMUGG))!.stock }
+
+    const res = await s.post('/checkout', buyer)
+    expect(res.status).toBe(200)
+    const id = (await res.text()).match(/Order <code>([0-9a-f-]{36})<\/code>/)![1]
+    expect(await (await s.cart()).text()).toContain('Your cart is empty')
+
+    const slumpaKey = await issueKey((await login('slumpa')).cookie, '/merchant', ['orders:read'])
+    const slumpaOrder = await (await api(slumpaKey, `/orders/${id}`)).json()
+    expect(slumpaOrder.items).toEqual([{ productId: TJARVIK, quantity: 2 }])
+    expect(slumpaOrder.totalCents).toBe(2 * 449_00)
+    const wonkhemKey = await issueKey((await login('wonkhem')).cookie, '/merchant', ['orders:read'])
+    const wonkhemOrder = await (await api(wonkhemKey, `/orders/${id}`)).json()
+    expect(wonkhemOrder.items).toEqual([{ productId: GLOGGMUGG, quantity: 1 }])
+    expect(wonkhemOrder.totalCents).toBe(14_00)
+
+    const slumpaConsole = await (await as((await login('slumpa')).cookie).get('/merchant')).text()
+    expect(slumpaConsole).toContain(id)
+    expect(slumpaConsole).not.toContain('GLÖGGMUGG')
+    const fotterhusKey = await issueKey((await login('fotterhus')).cookie, '/merchant', ['orders:read'])
+    expect((await api(fotterhusKey, `/orders/${id}`)).status).toBe(404)
+
+    expect((await store.getProduct('slumpa', TJARVIK))!.stock).toBe(before.tjarvik - 2)
+    expect((await store.getProduct('wonkhem', GLOGGMUGG))!.stock).toBe(before.mugg - 1)
+  })
+
+  test('oversold cart places no order for any merchant', async () => {
+    const s = shopper()
+    await s.add('wonkhem', GLOGGMUGG)
+    await s.add('slumpa', SNORKELBANK)
+    await s.add('slumpa', SNORKELBANK)
+    const mugg = (await store.getProduct('wonkhem', GLOGGMUGG))!.stock
+    const orders = (await store.listOrders('wonkhem')).length
+    expect((await s.post('/checkout', buyer)).status).toBe(409)
+    expect((await store.getProduct('wonkhem', GLOGGMUGG))!.stock).toBe(mugg)
+    expect((await store.listOrders('wonkhem')).length).toBe(orders)
+  })
+
+  test('bad input is rejected and the card number is not echoed', async () => {
+    const s = shopper()
+    expect((await s.post('/checkout', buyer)).status).toBe(400)
+    await s.add('wonkhem', GLOGGMUGG)
+    for (const bad of [{ cardNumber: '1234' }, { expiry: '01/20' }, { email: 'nope' }, { address: '' }]) {
+      const res = await s.post('/checkout', { ...buyer, ...bad })
+      expect(res.status).toBe(400)
+      expect(await res.text()).not.toContain('1111 2222')
+    }
+    expect((await s.add('wonkhem', SNORKELBANK)).status).toBe(400)
+    expect((await s.post('/cart/update', { tenantId: 'wonkhem', productId: GLOGGMUGG, quantity: '-1' })).status).toBe(400)
+  })
+})
+
 describe('integration API', () => {
   test('key only sees its own tenant', async () => {
     const key = await issueKey((await login('slumpa')).cookie, '/merchant', ['products:read', 'orders:read'])

@@ -115,6 +115,28 @@ export const store = {
     )
     return (res.Items ?? []).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).map((i) => String(i.id))
   },
+  // One transaction, so no merchant gets an order unless every item across all merchants is in stock.
+  placeOrder: async (orders: Order[]) => {
+    const decrements = orders.flatMap((o) =>
+      o.items.map((i) => ({
+        Update: {
+          TableName,
+          Key: { PK: tenantPk(o.tenantId), SK: `PRODUCT#${i.productId}` },
+          UpdateExpression: 'SET stock = stock - :q',
+          ConditionExpression: 'attribute_exists(PK) AND stock >= :q',
+          ExpressionAttributeValues: { ':q': i.quantity },
+        },
+      })),
+    )
+    const puts = orders.map((o) => ({ Put: { TableName, Item: orderItem(o), ConditionExpression: 'attribute_not_exists(PK)' } }))
+    try {
+      await ddb.send(new TransactWriteCommand({ TransactItems: [...decrements, ...puts] }))
+      return true
+    } catch (err) {
+      if (err instanceof TransactionCanceledException) return false
+      throw err
+    }
+  },
   listOrders: (tenantId: string) => query<Order>(tenantPk(tenantId), 'ORDER#'),
   getOrder: (tenantId: string, id: string) => get<Order>(tenantPk(tenantId), `ORDER#${id}`),
 

@@ -67,6 +67,7 @@ bun run reset --confirm blamfshop
 ## Web interface
 
 - `/` and `/shops/:tenantId`: public marketplace and merchant storefronts.
+- `/cart` and `/checkout`: anonymous shopping cart and mock checkout. The cart lives in a cookie. One order can span several merchants; each merchant gets its own copy of the order with only its items. Confirmation emails are only logged.
 - `/signup` and `/login`: mock onboarding and sign-in. Do not use real payment details.
 - `/merchant`: own products, orders and API keys.
 - `/backoffice`: merchant administration.

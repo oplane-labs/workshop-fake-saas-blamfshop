@@ -5,6 +5,7 @@ import { HTTPException } from 'hono/http-exception'
 import { secureHeaders } from 'hono/secure-headers'
 import { requireApiKey, requireScope, type ApiEnv } from './apikeys.ts'
 import { readAccount } from './auth.ts'
+import { cart } from './cart.tsx'
 import { runChat, validateConversation } from './chat.ts'
 import { backoffice, login, merchant } from './console.tsx'
 import { signup } from './signup.tsx'
@@ -91,6 +92,7 @@ const app = new Hono()
   })
   .route('/', login)
   .route('/', signup)
+  .route('/', cart)
   .route('/merchant', merchant)
   .route('/backoffice', backoffice)
   .route('/api/v1', api)

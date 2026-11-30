@@ -152,7 +152,8 @@ const Layout = ({ title, children }: { title: string; children: Child }) => (
           <nav style="display:flex;gap:24px;flex:1">
             <a href="/#shops">Shops</a>
             <a href="/#sell">Sell on Blämfshöp</a>
-            <a class="right" href="/login">Merchant login</a>
+            <a class="right" href="/cart">Cart</a>
+            <a href="/login">Merchant login</a>
           </nav>
         </div>
       </header>
@@ -168,6 +169,13 @@ const Layout = ({ title, children }: { title: string; children: Child }) => (
   </html>
 )
 
+const ProductKey = ({ p }: { p: Product }) => (
+  <>
+    <input type="hidden" name="tenantId" value={p.tenantId} />
+    <input type="hidden" name="productId" value={p.id} />
+  </>
+)
+
 const ProductCard = ({ p, shop }: { p: Product; shop?: string }) => (
   <div class="card">
     <img src={p.image} alt={`${p.name} ${p.kind}`} loading="lazy" width={400} height={400} />
@@ -180,6 +188,10 @@ const ProductCard = ({ p, shop }: { p: Product; shop?: string }) => (
         {money(p.priceCents)}
         <small>{p.stock > 0 ? `${p.stock} in stock` : 'sold out'}</small>
       </span>
+      <form method="post" action="/cart/add">
+        <ProductKey p={p} />
+        <button class="btn small" disabled={p.stock <= 0}>Add to cart</button>
+      </form>
     </div>
   </div>
 )
@@ -318,7 +330,99 @@ const Console = ({ title, account, children }: { title: string; account: Account
   </Layout>
 )
 
-export type SignupValues = { plan: string; shopName?: string; shopId?: string; tagline?: string; email?: string; cardName?: string; expiry?: string }
+const CardFields = ({ values }: { values: { cardName?: string; expiry?: string } }) => (
+  <>
+    <label>Name on card <input type="text" name="cardName" value={values.cardName} required maxlength={80} autocomplete="cc-name" /></label>
+    <label>Card number <input type="text" name="cardNumber" required inputmode="numeric" autocomplete="cc-number" placeholder="1234 5678 9012 3456" maxlength={23} /></label>
+    <div style="display:flex;gap:16px">
+      <label>Expiry <input type="text" name="expiry" value={values.expiry} required inputmode="numeric" autocomplete="cc-exp" placeholder="MM/YY" maxlength={7} /></label>
+      <label>Security code <input type="text" name="cvc" required inputmode="numeric" autocomplete="cc-csc" placeholder="CVC" maxlength={4} /></label>
+    </div>
+  </>
+)
+
+export type CartLine = { product: Product; shop: string; quantity: number }
+export type CheckoutValues = { name?: string; email?: string; address?: string; cardName?: string; expiry?: string }
+
+export const cartTotal = (lines: CartLine[]) => lines.reduce((sum, l) => sum + l.product.priceCents * l.quantity, 0)
+
+const CartTable = ({ lines, editable = false }: { lines: CartLine[]; editable?: boolean }) => (
+  <table>
+    <tr><th></th><th>Item</th><th>Shop</th><th>Price</th><th>Quantity</th><th>Subtotal</th></tr>
+    {lines.map(({ product: p, shop, quantity }) => (
+      <tr>
+        <td><img src={p.image} alt="" width={56} height={56} style="border-radius:8px;border:1px solid var(--line)" /></td>
+        <td><strong>{p.name}</strong><br /><span class="kind">{p.kind}</span></td>
+        <td>{shop}</td>
+        <td>{money(p.priceCents)}</td>
+        <td>
+          {editable ? (
+            <div class="actions">
+              <form method="post" action="/cart/update">
+                <ProductKey p={p} />
+                <input type="text" inputmode="numeric" name="quantity" value={String(quantity)} aria-label="Quantity" style="width:56px" />
+                <button class="btn ghost small">Update</button>
+              </form>
+              <form method="post" action="/cart/update">
+                <ProductKey p={p} />
+                <input type="hidden" name="quantity" value="0" />
+                <button class="btn ghost small">Remove</button>
+              </form>
+            </div>
+          ) : (
+            quantity
+          )}
+          {editable && quantity > p.stock && <span class="kind">{p.stock > 0 ? `Only ${p.stock} in stock` : 'Sold out'}</span>}
+        </td>
+        <td>{money(p.priceCents * quantity)}</td>
+      </tr>
+    ))}
+    <tr><td colspan={5}><strong>Total</strong></td><td><strong>{money(cartTotal(lines))}</strong></td></tr>
+  </table>
+)
+
+export const CartPage = ({ lines, values = {}, errors }: { lines: CartLine[]; values?: CheckoutValues; errors?: string[] }) => (
+  <Layout title="Cart">
+    <section>
+      <div class="wrap" style="max-width:960px">
+        <h2>Your cart</h2>
+        {errors && <ul style="color:var(--accent);font-weight:600">{errors.map((e) => <li>{e}</li>)}</ul>}
+        {lines.length ? (
+          <>
+            <CartTable lines={lines} editable />
+            <form class="stack" method="post" action="/checkout" autocomplete="on">
+              <h3>Shipping</h3>
+              <label>Full name <input type="text" name="name" value={values.name} required maxlength={80} autocomplete="name" /></label>
+              <label>Email <input type="email" name="email" value={values.email} required maxlength={120} autocomplete="email" /></label>
+              <label>Address <input type="text" name="address" value={values.address} required maxlength={200} autocomplete="street-address" /></label>
+              <h3>Payment</h3>
+              <p class="kind" style="margin:0">Payments are processed by Blämfshöp Pay. Each shop ships its own items.</p>
+              <CardFields values={values} />
+              <div><button class="btn">Place order · {money(cartTotal(lines))}</button></div>
+            </form>
+          </>
+        ) : (
+          <p class="lead">Your cart is empty. <a href="/#featured">Browse the catalog</a>.</p>
+        )}
+      </div>
+    </section>
+  </Layout>
+)
+
+export const OrderPlacedPage = ({ id, email, lines }: { id: string; email: string; lines: CartLine[] }) => (
+  <Layout title="Order placed">
+    <section>
+      <div class="wrap" style="max-width:960px">
+        <h2>Thanks, your order is placed</h2>
+        <p class="lead">Order <code>{id}</code>. A confirmation is on its way to {email}.</p>
+        <CartTable lines={lines} />
+        <p><a class="btn ghost" href="/">Keep shopping</a></p>
+      </div>
+    </section>
+  </Layout>
+)
+
+export type SignupValues ={ plan: string; shopName?: string; shopId?: string; tagline?: string; email?: string; cardName?: string; expiry?: string }
 
 export const SignupPage = ({ values, errors }: { values: SignupValues; errors?: string[] }) => (
   <Layout title="Open your shop">
@@ -352,12 +456,7 @@ export const SignupPage = ({ values, errors }: { values: SignupValues; errors?: 
 
           <h3>Payment</h3>
           <p class="kind" style="margin:0">You won’t be charged until your trial ends. Payments are processed by Blämfshöp Pay; we only keep the last four digits.</p>
-          <label>Name on card <input type="text" name="cardName" value={values.cardName} required maxlength={80} autocomplete="cc-name" /></label>
-          <label>Card number <input type="text" name="cardNumber" required inputmode="numeric" autocomplete="cc-number" placeholder="1234 5678 9012 3456" maxlength={23} /></label>
-          <div style="display:flex;gap:16px">
-            <label>Expiry <input type="text" name="expiry" value={values.expiry} required inputmode="numeric" autocomplete="cc-exp" placeholder="MM/YY" maxlength={7} /></label>
-            <label>Security code <input type="text" name="cvc" required inputmode="numeric" autocomplete="cc-csc" placeholder="CVC" maxlength={4} /></label>
-          </div>
+          <CardFields values={values} />
           <div style="display:flex;gap:12px;align-items:center">
             <button class="btn">Start free trial</button>
             <span class="kind">Already selling? <a href="/login">Log in</a></span>
