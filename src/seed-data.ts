@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomInt } from 'node:crypto'
 import type { Order, Product, Tenant } from './types.ts'
 
 // UUIDv5 so seeded products keep the same IDs across resets; runtime-created products use random UUIDs.
@@ -29,18 +29,26 @@ const LOCAL_PASSWORD = 'abc123'
 const MIN_PASSWORD = 8
 const MAX_PASSWORD = 128
 
-export function seedPasswords(local: boolean, raw: string | undefined): Record<string, string> {
+export function seedPasswords(local: boolean, raw: string | undefined, generateMissing = false): Record<string, string> {
   if (local) return Object.fromEntries(accounts.map((a) => [a.username, LOCAL_PASSWORD]))
   const usernames = accounts.map((a) => a.username).join(', ')
-  if (!raw) throw new Error(`SEED_PASSWORDS is not set; provide a JSON object with a password for each of: ${usernames}`)
+  if (!raw && !generateMissing) throw new Error(`SEED_PASSWORDS is not set; provide a JSON object with a password for each of: ${usernames}`)
   let parsed: unknown
   try {
-    parsed = JSON.parse(raw)
+    parsed = JSON.parse(raw || '{}')
   } catch {
     throw new Error('SEED_PASSWORDS is not valid JSON')
   }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('SEED_PASSWORDS must be a JSON object keyed by username')
   const given = parsed as Record<string, unknown>
+  if (generateMissing) {
+    const alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+    for (const { username } of accounts) {
+      if (given[username] === undefined || given[username] === '') {
+        given[username] = Array.from({ length: 16 }, () => alphabet[randomInt(alphabet.length)]).join('')
+      }
+    }
+  }
   const bad = accounts.filter(({ username }) => {
     const password = given[username]
     return typeof password !== 'string' || password.length < MIN_PASSWORD || password.length > MAX_PASSWORD

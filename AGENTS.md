@@ -1,6 +1,9 @@
 Blämfshöp is a mock-SaaS intended to be used for demonstration purposes during an Oplane workshop, "pentesting with Oplane": https://www.oplane.com/docs
 The purpose is labs and workshops. It should be considered as such; don't over-engineer, focus on the familiar, don't address edge-cases unless explicitly instructed to, simple verification is more important than large test-coverage.
 
+# Recovery
+Blämfshöp is only for workshops and education. It is a disposable, known-exploitable app used at Black Hat events, where sudden breakage is expected. It holds no data worth preserving. Prioritize fast wipe-and-reseed or redeploy recovery over data preservation and production hardening. Keep workshop passwords in the ignored `.env.workshop` file, never in commits.
+
 # Oplane MCP
 Use `blackhat26` organization. Connected workspace is https://gravity.oplane.io/org/blackhat26/workspaces/2
 Github URL: https://github.com/oplane-labs/workshop-fake-saas-blamfshop

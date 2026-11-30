@@ -21,11 +21,10 @@ Two CDK stacks target `oplane-workshop-disposable` (`705229899662`). Settings (a
 ```sh
 AWS_PROFILE=ws bun run bootstrap   # once per account: guard-rail policies + a separate CDK toolkit (qualifier blamfshop)
 AWS_PROFILE=ws bun run deploy      # build, package for linux-arm64, deploy App, then Edge with the new endpoint domain
-SEED_PASSWORDS='{"slumpa":"...","wonkhem":"...","fotterhus":"...","backoffice":"..."}' \
-  AWS_PROFILE=ws bun run reset --confirm blamfshop   # wipe and reseed the deployed table
+APP_ENV=production AWS_PROFILE=ws bun run reset --confirm blamfshop   # wipe and reseed the deployed table
 ```
 
-`reset` outside `APP_ENV=local` needs `SEED_PASSWORDS`, a JSON object with an 8 to 128 character password for every seeded account (`slumpa`, `wonkhem`, `fotterhus`, `backoffice`). There is no committed fallback. Every password is validated before anything is deleted, so a missing or malformed value stops the reset with the table untouched. Generate the passwords outside the repo (a password manager or secret store), pass them only through the environment, and hand each participant only the account they need. Passwords are never printed.
+`reset` wipes the table and restores the workshop data. Outside `APP_ENV=local`, it reads passwords from the ignored `.env.workshop` file. Missing or empty passwords are generated as 16 alphanumeric characters and saved there before the wipe. Existing passwords are preserved across resets. You can override them with `SEED_PASSWORDS`, a JSON object keyed by `slumpa`, `wonkhem`, `fotterhus`, and `backoffice`; the supplied passwords are saved in the same file. Malformed JSON or passwords outside 8 to 128 characters stop the reset before anything is deleted. Passwords are never printed or committed. Open `.env.workshop` locally to read them and hand each participant only their merchant credentials.
 
 Every `deploy` creates a new revision with a fresh `SESSION_SECRET`, which signs everyone out. Don't redeploy during a live session unless that's acceptable.
 
@@ -35,7 +34,7 @@ To recover a broken app, run `AWS_PROFILE=ws bun run cdk destroy BlamfshopApp`, 
 
 - `/` public marketplace, `/shops/:tenantId` per merchant
 - `/signup` mock merchant onboarding with plan and card. Any 12–19 digit card number with a future `MM/YY` expiry and 3–4 digit CVC passes; only brand and last four digits are stored. Creates the tenant, account and billing record in one transaction and logs in.
-- `/login` merchant login. Seeded accounts: `slumpa`, `wonkhem`, `fotterhus`, `backoffice`. With `APP_ENV=local` (`bun run reset:local`, tests) all of them use password `abc123`; on a deployed table the passwords are the ones supplied to `reset` through `SEED_PASSWORDS`.
+- `/login` merchant login. Seeded accounts: `slumpa`, `wonkhem`, `fotterhus`, `backoffice`. With `APP_ENV=local` (`bun run reset:local`, tests) all of them use password `abc123`; on a deployed table the passwords are saved in `.env.workshop`.
 - `/merchant` a merchant's own console: orders, products, integration API keys. The tenant comes from the session; no route takes a tenant ID.
 - `/backoffice` all merchants; `/backoffice/tenants/:tenantId` operates any one of them. Backoffice role only.
 - `/api/v1` third-party API, `Authorization: Bearer blf_...`. The tenant comes from the key, never from the request.

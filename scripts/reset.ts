@@ -1,3 +1,5 @@
+import { writeFile } from 'node:fs/promises'
+import { parseEnv } from 'node:util'
 import { CreateTableCommand, DeleteTableCommand, ResourceNotFoundException, waitUntilTableExists } from '@aws-sdk/client-dynamodb'
 import { BatchWriteCommand, ScanCommand, type BatchWriteCommandInput, type BatchWriteCommandOutput } from '@aws-sdk/lib-dynamodb'
 import { config, isLocal } from '../src/config.ts'
@@ -6,6 +8,15 @@ import { accounts, orders, products, seedPasswords, tenants } from '../src/seed-
 import { accountItem, ddb, HASH_INDEX, orderItem, productItem, tenantItem } from '../src/store.ts'
 
 const TableName = config.tableName
+
+export async function workshopPasswords() {
+  const file = Bun.file('.env.workshop')
+  const saved = await file.exists() ? parseEnv(await file.text()).SEED_PASSWORDS : undefined
+  const passwords = seedPasswords(false, process.env.SEED_PASSWORDS ?? saved, true)
+  const raw = JSON.stringify(passwords)
+  if (raw !== saved) await writeFile('.env.workshop', `SEED_PASSWORDS='${raw}'\n`, { mode: 0o600 })
+  return passwords
+}
 
 // Locally we own the table lifecycle; in AWS the CDK stack owns it and we only load data.
 export async function recreateLocalTable() {
@@ -65,15 +76,17 @@ async function wipeTable() {
 }
 
 if (import.meta.main) {
-  const passwords = seedPasswords(isLocal, process.env.SEED_PASSWORDS)
-  if (isLocal) {
-    await recreateLocalTable()
-  } else {
+  if (!isLocal) {
     const confirm = process.argv[process.argv.indexOf('--confirm') + 1]
     if (!process.argv.includes('--confirm') || confirm !== TableName) {
       console.error(`Refusing to wipe ${TableName}. Re-run with --confirm ${TableName}`)
       process.exit(1)
     }
+  }
+  const passwords = isLocal ? seedPasswords(true, process.env.SEED_PASSWORDS) : await workshopPasswords()
+  if (isLocal) {
+    await recreateLocalTable()
+  } else {
     console.log(`deleted ${await wipeTable()} items from ${TableName}`)
   }
   console.log(`reset ${TableName}: loaded ${await loadSeedData(passwords)} seed items`)
