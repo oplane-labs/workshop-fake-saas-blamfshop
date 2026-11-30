@@ -3,6 +3,7 @@ import { AppStack } from './app-stack.ts'
 import { EdgeStack } from './edge-stack.ts'
 
 export type Config = {
+  account: string
   domainName: string
   hostedZoneId: string
   appRegion: string
@@ -13,7 +14,7 @@ export type Config = {
 
 const app = new App()
 const config: Config = app.node.getContext('blamfshop')
-const account = process.env.CDK_DEFAULT_ACCOUNT
+const account = config.account
 
 new AppStack(app, 'BlamfshopApp', {
   env: { account, region: config.appRegion },

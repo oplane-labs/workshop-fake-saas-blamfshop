@@ -1,7 +1,9 @@
 import { $ } from 'bun'
 
 const { blamfshop } = (await Bun.file('cdk.json').json()).context
-const account = (await $`aws sts get-caller-identity --query Account --output text`.text()).trim()
+const { account } = blamfshop
+const callerAccount = (await $`aws sts get-caller-identity --query Account --output text`.text()).trim()
+if (callerAccount !== account) throw new Error(`Bootstrap requires AWS account ${account}, got ${callerAccount}`)
 
 await $`aws cloudformation deploy --stack-name BlamfshopIam --template-file infra/bootstrap-iam.yaml --capabilities CAPABILITY_NAMED_IAM --region ${blamfshop.appRegion} --parameter-overrides HostedZoneId=${blamfshop.hostedZoneId} AppRegion=${blamfshop.appRegion}`
 

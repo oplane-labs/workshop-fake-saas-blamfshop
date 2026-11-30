@@ -4,8 +4,9 @@
     "@aws-cdk/core:bootstrapQualifier": "blamfshop",
     "@aws-cdk/core:permissionsBoundary": { "name": "blamfshop-boundary" },
     "blamfshop": {
-      "domainName": "blamforg.labs.oplane.io",
-      "hostedZoneId": "Z02463063E9GGBJ6A3RM9",
+      "account": "705229899662",
+      "domainName": "blamfshop.labs.oplane.io",
+      "hostedZoneId": "Z0340010QMR6FL3MQ3BR",
       "appRegion": "eu-north-1",
       "allowedCountries": ["SE"],
       "budgetEmail": "carl@oplane.io",
