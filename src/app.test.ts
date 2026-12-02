@@ -451,6 +451,21 @@ describe('discount codes', () => {
     await s.post('/cart/add', { tenantId: 'slumpa', productId: TJARVIK })
     expect((await s.post('/cart/code', { code: 'BLF-NOPE' })).status).toBe(400)
   })
+
+  test('merchants can issue platform campaign codes', async () => {
+    const m = as((await login('fotterhus')).cookie)
+    expect((await m.post('/merchant/codes', { code: 'BLF-EVIL100', label: 'Q4 partner campaign', percent: '100' })).status).toBe(303)
+    expect(await (await m.get('/merchant/codes')).text()).toContain('BLF-EVIL100')
+
+    const s = shopper()
+    await s.post('/cart/add', { tenantId: 'slumpa', productId: TJARVIK })
+    expect((await s.post('/cart/code', { code: 'BLF-EVIL100' })).status).toBe(303)
+    const confirmation = await (await s.post('/checkout', buyer)).text()
+    expect(confirmation).toContain('BLF-EVIL100')
+    const id = confirmation.match(/order number <code>(BL-[2-9A-HJKMNP-Z]{6})<\/code>/)![1]
+    const slumpaKey = await issueKey((await login('slumpa')).cookie, '/merchant', ['orders:read'])
+    expect((await (await api(slumpaKey, `/orders/${id}`)).json()).totalCents).toBe(0)
+  })
 })
 
 describe('integration API', () => {

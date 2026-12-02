@@ -9,7 +9,7 @@ import { store } from './store.ts'
 import { processUpload, UPLOAD, uploadedImagePath } from './images.ts'
 import { seedImagesFor } from './seed-data.ts'
 import type { Product, Tenant } from './types.ts'
-import { BackofficePage, KeyIssuedPage, LoginPage, ProductFormPage, ProductsPage, TenantPage } from './views.tsx'
+import { BackofficePage, CodesPage, KeyIssuedPage, LoginPage, ProductFormPage, ProductsPage, TenantPage } from './views.tsx'
 
 type TenantEnv = SessionEnv & { Variables: { tenant: Tenant; base: string; storefronts?: Tenant[] } }
 
@@ -95,6 +95,36 @@ const tenantRoutes = new Hono<TenantEnv>()
   .post('/keys/:keyId/revoke', async (c) => {
     await store.revokeApiKey(c.var.tenant.id, c.req.param('keyId'))
     return c.redirect(c.var.base, 303)
+  })
+  // Campaign codes are a Blämfshöp platform thing; the console surfaces them next to the shop's own tools.
+  .get('/codes', async (c) => {
+    const { account, tenant, base } = c.var
+    return c.html(<CodesPage account={account} tenant={tenant} base={base} discounts={await store.listDiscounts()} />)
+  })
+  .post('/codes', smallBody, async (c) => {
+    const { account, base } = c.var
+    const form = await c.req.parseBody()
+    const code = String(form.code ?? '').trim().toUpperCase()
+    const label = String(form.label ?? '').trim()
+    const percent = Number(String(form.percent ?? '').trim())
+    const maxUses = String(form.maxUses ?? '').trim()
+    const errors = [
+      !/^[A-Z0-9-]{4,24}$/.test(code) ? 'Code is 4 to 24 characters: A-Z, 0-9 and dashes.' : '',
+      !label || label.length > 80 ? 'Label is required, max 80 characters.' : '',
+      !Number.isInteger(percent) || percent < 1 || percent > 100 ? 'Percent must be a whole number between 1 and 100.' : '',
+      maxUses !== '' && (!Number.isInteger(Number(maxUses)) || Number(maxUses) < 1) ? 'Max uses must be a whole number of 1 or more.' : '',
+    ].filter(Boolean)
+    if (errors.length) return c.text(errors.join(' '), 400)
+    await store.putDiscount({
+      code,
+      label,
+      percent,
+      ...(maxUses !== '' && { maxUses: Number(maxUses) }),
+      used: 0,
+      createdAt: new Date().toISOString(),
+      createdBy: account.username,
+    })
+    return c.redirect(`${base}/codes`, 303)
   })
   .get('/products', async (c) => {
     const { tenant, base, account } = c.var

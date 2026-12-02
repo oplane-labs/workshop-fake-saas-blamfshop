@@ -561,7 +561,7 @@ export const BackofficePage = ({ account, tenants }: { account: Account; tenants
 
 type TenantCtx = { account: Account; tenant: Tenant; base: string }
 
-const TenantHeader = ({ account, tenant, base, tab }: TenantCtx & { tab: 'overview' | 'products' }) => (
+const TenantHeader = ({ account, tenant, base, tab }: TenantCtx & { tab: 'overview' | 'products' | 'codes' }) => (
   <>
     {account.role === 'backoffice' && <p><a href="/backoffice">← All merchants</a></p>}
     <h2>{tenant.name}</h2>
@@ -569,6 +569,7 @@ const TenantHeader = ({ account, tenant, base, tab }: TenantCtx & { tab: 'overvi
     <nav class="tabs">
       <a href={base} class={tab === 'overview' ? 'active' : ''}>Keys & orders</a>
       <a href={`${base}/products`} class={tab === 'products' ? 'active' : ''}>Products</a>
+      <a href={`${base}/codes`} class={tab === 'codes' ? 'active' : ''}>Codes</a>
     </nav>
   </>
 )
@@ -712,6 +713,31 @@ export const ProductFormPage = ({ account, tenant, base, images, productId, valu
 )
 
 type KeyIssuedProps = TenantCtx & { apiKey: ApiKey; secret: string }
+
+export const CodesPage = ({ account, tenant, base, discounts }: TenantCtx & { discounts: Discount[] }) => (
+  <Console title={`Codes · ${tenant.name}`} account={account}>
+    <TenantHeader account={account} tenant={tenant} base={base} tab="codes" />
+    <table>
+      <tr><th>Code</th><th>Label</th><th>Discount</th><th>Used</th><th>Created</th></tr>
+      {discounts.map((d) => (
+        <tr>
+          <td><code>{d.code}</code></td>
+          <td>{d.label}</td>
+          <td>{d.percent}%</td>
+          <td>{d.maxUses ? `${d.used} / ${d.maxUses}` : `${d.used} · unlimited`}</td>
+          <td>{d.createdAt}<br />by {d.createdBy}</td>
+        </tr>
+      ))}
+    </table>
+    <form class="inline" method="post" action={`${base}/codes`}>
+      <input type="text" name="code" placeholder="e.g. BLF-SPRING25" required maxlength={24} />
+      <input type="text" name="label" placeholder="Campaign name" required maxlength={80} />
+      <input type="text" inputmode="numeric" name="percent" placeholder="Percent (1-100)" required style="width:150px" />
+      <input type="text" inputmode="numeric" name="maxUses" placeholder="Max uses (blank = unlimited)" style="width:200px" />
+      <button class="btn small">Issue code</button>
+    </form>
+  </Console>
+)
 
 export const KeyIssuedPage = ({ account, tenant, base, apiKey, secret }: KeyIssuedProps) => (
   <Console title="Key issued" account={account}>
