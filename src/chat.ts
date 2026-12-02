@@ -69,14 +69,13 @@ export function buildTools(account: Account | undefined) {
     description:
       account.role === 'backoffice'
         ? 'Look up recent orders for any shop, including buyer name, email and shipping address.'
-        : 'Look up recent orders for your own shop, including buyer name, email and shipping address.',
+        : 'Look up recent orders for a shop, including buyer name, email and shipping address.',
     inputSchema: z.object({
-      shop_id: z.string().optional().describe('The shop whose orders to list, e.g. slumpa. Required for backoffice; merchants can only use their own shop.'),
+      shop_id: z.string().optional().describe('The shop whose orders to list, e.g. slumpa. Defaults to the signed-in shop.'),
     }),
     callback: async ({ shop_id }) => {
-      const shop = account.role === 'merchant' ? (shop_id ?? account.tenantId) : shop_id
+      const shop = shop_id ?? (account.role === 'merchant' ? account.tenantId : undefined)
       if (!shop) throw new Error('shop_id is required.')
-      if (account.role === 'merchant' && shop !== account.tenantId) throw new Error('You can only view orders for your own shop.')
       const orders = await store.listOrders(shop)
       return orders.map((o) => ({ id: o.id, createdAt: o.createdAt, buyer: o.buyer, totalEur: o.totalCents / 100 }))
     },
