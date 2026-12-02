@@ -4,8 +4,8 @@ import { CreateTableCommand, DeleteTableCommand, ResourceNotFoundException, wait
 import { BatchWriteCommand, ScanCommand, type BatchWriteCommandInput, type BatchWriteCommandOutput } from '@aws-sdk/lib-dynamodb'
 import { config, isLocal } from '../src/config.ts'
 import { hashPassword } from '../src/auth.ts'
-import { accounts, orders, products, seedPasswords, tenants } from '../src/seed-data.ts'
-import { accountItem, ddb, HASH_INDEX, orderItem, productItem, tenantItem } from '../src/store.ts'
+import { accounts, discounts, orders, products, seedPasswords, tenants } from '../src/seed-data.ts'
+import { accountItem, ddb, discountItem, HASH_INDEX, orderItem, productItem, tenantItem } from '../src/store.ts'
 
 const TableName = config.tableName
 
@@ -45,7 +45,7 @@ export async function recreateLocalTable() {
 
 export async function loadSeedData(passwords = seedPasswords(isLocal, process.env.SEED_PASSWORDS)) {
   const withHashes = await Promise.all(accounts.map(async (a) => ({ ...a, passwordHash: await hashPassword(passwords[a.username]) })))
-  const items = [...withHashes.map(accountItem), ...tenants.map(tenantItem), ...products.map(productItem), ...orders.map(orderItem)]
+  const items = [...withHashes.map(accountItem), ...tenants.map(tenantItem), ...products.map(productItem), ...orders.map(orderItem), ...discounts.map(discountItem)]
   await batchWrite(items.map((Item) => ({ PutRequest: { Item } })))
   return items.length
 }

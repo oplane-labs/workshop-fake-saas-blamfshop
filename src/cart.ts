@@ -1,7 +1,7 @@
 import type { Context } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { isLocal } from './config.ts'
-import type { Product } from './types.ts'
+import type { Discount, Product } from './types.ts'
 
 const COOKIE = 'blf_cart'
 export const MAX_LINES = 20
@@ -43,3 +43,13 @@ export const clearCart = (c: Context) => deleteCookie(c, COOKIE, { path: '/', se
 export const itemCount = (entries: { quantity: number }[]) => entries.reduce((sum, e) => sum + e.quantity, 0)
 
 export const cartTotal = (lines: CartLine[]) => lines.reduce((sum, l) => sum + l.product.priceCents * l.quantity, 0)
+
+export const discountCents = (lines: CartLine[], discount?: Discount) =>
+  discount ? Math.round(cartTotal(lines) * discount.percent / 100) : 0
+
+const CODE_COOKIE = 'blf_discount'
+
+export const readDiscountCode = (c: Context) => getCookie(c, CODE_COOKIE)?.toUpperCase()
+export const setDiscountCode = (c: Context, code: string) =>
+  setCookie(c, CODE_COOKIE, code, { httpOnly: true, secure: !isLocal, sameSite: 'Lax', path: '/', maxAge: 7 * 24 * 60 * 60 })
+export const clearDiscountCode = (c: Context) => deleteCookie(c, CODE_COOKIE, { path: '/', secure: !isLocal })

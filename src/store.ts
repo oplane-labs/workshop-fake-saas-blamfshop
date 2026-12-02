@@ -1,7 +1,7 @@
 import { ConditionalCheckFailedException, DynamoDBClient, TransactionCanceledException } from '@aws-sdk/client-dynamodb'
 import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { config, isLocal } from './config.ts'
-import type { Account, ApiKey, Billing, Order, Product, Tenant } from './types.ts'
+import type { Account, ApiKey, Billing, Discount, Order, Product, Tenant } from './types.ts'
 
 // Single table. Accounts live under PK=ACCOUNT, tenants under PK=TENANT; everything tenant-owned under PK=T#<tenantId>,
 // so every read of tenant data is a key lookup scoped by the tenant that the caller resolved.
@@ -71,6 +71,7 @@ export const accountItem = (a: Account) => ({ PK: 'ACCOUNT', SK: a.username, ...
 export const tenantItem = (t: Tenant) => ({ PK: 'TENANT', SK: t.id, ...t })
 export const productItem = (p: Product) => ({ PK: tenantPk(p.tenantId), SK: `PRODUCT#${p.id}`, ...p })
 export const orderItem = (o: Order) => ({ PK: tenantPk(o.tenantId), SK: `ORDER#${o.id}`, ...o })
+export const discountItem = (d: Discount) => ({ PK: 'DISCOUNT', SK: d.code, ...d })
 const keyItem = (k: ApiKey) => ({ PK: tenantPk(k.tenantId), SK: `KEY#${k.id}`, ...k })
 
 export const store = {
@@ -127,7 +128,8 @@ export const store = {
     return (res.Items ?? []).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).map((i) => String(i.id))
   },
   // One transaction, so no merchant gets an order unless every item across all merchants is in stock.
-  placeOrder: async (orders: Order[]) => {
+  // The code redeems in the same transaction, so a single-use code cannot be spent twice by racing checkouts.
+  placeOrder: async (orders: Order[], discount?: Discount) => {
     const decrements = orders.flatMap((o) =>
       o.items.map((i) => ({
         Update: {
@@ -140,8 +142,17 @@ export const store = {
       })),
     )
     const puts = orders.map((o) => ({ Put: { TableName, Item: orderItem(o), ConditionExpression: 'attribute_not_exists(PK)' } }))
+    const redemption = discount && [{
+      Update: {
+        TableName,
+        Key: { PK: 'DISCOUNT', SK: discount.code },
+        UpdateExpression: 'ADD used :one',
+        ConditionExpression: 'attribute_not_exists(maxUses) OR used < maxUses',
+        ExpressionAttributeValues: { ':one': 1 },
+      },
+    }]
     try {
-      await ddb.send(new TransactWriteCommand({ TransactItems: [...decrements, ...puts] }))
+      await ddb.send(new TransactWriteCommand({ TransactItems: [...decrements, ...puts, ...(redemption ?? [])] }))
       return true
     } catch (err) {
       if (err instanceof TransactionCanceledException) return false
@@ -154,6 +165,11 @@ export const store = {
   putApiKey: async (key: ApiKey) => {
     await ddb.send(new PutCommand({ TableName, Item: keyItem(key) }))
   },
+  getDiscount: (code: string) => get<Discount>('DISCOUNT', code),
+  putDiscount: async (discount: Discount) => {
+    await ddb.send(new PutCommand({ TableName, Item: discountItem(discount) }))
+  },
+  listDiscounts: () => query<Discount>('DISCOUNT'),
   listApiKeys: (tenantId: string) => query<ApiKey>(tenantPk(tenantId), 'KEY#'),
   revokeApiKey: async (tenantId: string, id: string) => {
     await updateExisting(tenantPk(tenantId), `KEY#${id}`, 'revokedAt = :now', { ':now': new Date().toISOString() }, ' AND attribute_not_exists(revokedAt)')

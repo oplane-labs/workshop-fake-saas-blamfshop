@@ -56,3 +56,14 @@ export type ApiKey = {
   revokedAt?: string
   lastUsedAt?: string
 }
+
+// Campaign codes are platform-wide: Blämfshöp marketing and support issue them, not an individual shop.
+export type Discount = {
+  code: string
+  percent: number
+  label: string
+  maxUses?: number
+  used: number
+  createdAt: string
+  createdBy: string
+}

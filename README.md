@@ -67,7 +67,7 @@ bun run reset --confirm blamfshop
 ## Web interface
 
 - `/` and `/shops/:tenantId`: public marketplace and merchant storefronts.
-- `/cart` and `/checkout`: anonymous shopping cart and mock checkout. The cart lives in a cookie. One order can span several merchants; each merchant gets its own copy of the order with only its items. The flat €99 shipping fee goes to Blämfshöp and is not part of any merchant total. Confirmation emails are only logged.
+- `/cart` and `/checkout`: anonymous shopping cart and mock checkout. The cart lives in a cookie. One order can span several merchants; each merchant gets its own copy of the order with only its items. The flat €99 shipping fee goes to Blämfshöp and is not part of any merchant total. Checkout takes a discount code; the standing welcome code is `BLF-WELCOME10`. Confirmation emails are only logged.
 - `/signup` and `/login`: mock onboarding and sign-in. Do not use real payment details.
 - `/merchant`: own products, orders and API keys.
 - `/backoffice`: merchant administration.

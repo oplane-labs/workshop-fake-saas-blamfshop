@@ -1,10 +1,10 @@
 import { getContext } from 'hono/context-storage'
 import type { Child } from 'hono/jsx'
-import { cartTotal, itemCount, readCart, SHIPPING_CENTS, type CartLine } from './cart.ts'
+import { cartTotal, discountCents, itemCount, readCart, SHIPPING_CENTS, type CartLine } from './cart.ts'
 import { CHAT } from './chat.ts'
 import { UPLOAD_ACCEPT, UPLOAD_HINT } from './images.ts'
 import { PLANS } from './plans.ts'
-import { SCOPES, type Account, type ApiKey, type Billing, type Order, type Product, type Tenant } from './types.ts'
+import { SCOPES, type Account, type ApiKey, type Billing, type Discount, type Order, type Product, type Tenant } from './types.ts'
 
 const css = `
 @font-face { font-family: 'IBM Plex Sans'; font-weight: 400; font-display: swap; src: url(/fonts/ibm-plex-sans-latin-400-normal.woff2) format('woff2'); }
@@ -367,7 +367,7 @@ const SumRow = ({ label, cents, strong = false }: { label: string; cents: number
   </tr>
 )
 
-const CartTable = ({ lines, editable = false, shipping = false }: { lines: CartLine[]; editable?: boolean; shipping?: boolean }) => (
+const CartTable = ({ lines, editable = false, shipping = false, discount }: { lines: CartLine[]; editable?: boolean; shipping?: boolean; discount?: Discount }) => (
   <table>
     <tr><th></th><th>Item</th><th>Shop</th><th>Price</th><th>Quantity</th><th>Subtotal</th></tr>
     {lines.map(({ product: p, shop, quantity }) => (
@@ -398,11 +398,12 @@ const CartTable = ({ lines, editable = false, shipping = false }: { lines: CartL
         <td>{money(p.priceCents * quantity)}</td>
       </tr>
     ))}
-    {shipping ? (
+    {shipping || discount ? (
       <>
         <SumRow label="Subtotal" cents={cartTotal(lines)} />
-        <SumRow label="Shipping (flat rate)" cents={SHIPPING_CENTS} />
-        <SumRow label="Total" cents={cartTotal(lines) + SHIPPING_CENTS} strong />
+        {discount && <SumRow label={`Discount (${discount.code} · ${discount.percent}%)`} cents={-discountCents(lines, discount)} />}
+        {shipping && <SumRow label="Shipping (flat rate)" cents={SHIPPING_CENTS} />}
+        <SumRow label="Total" cents={cartTotal(lines) - discountCents(lines, discount) + (shipping ? SHIPPING_CENTS : 0)} strong />
       </>
     ) : (
       <SumRow label="Subtotal" cents={cartTotal(lines)} strong />
@@ -410,14 +411,27 @@ const CartTable = ({ lines, editable = false, shipping = false }: { lines: CartL
   </table>
 )
 
-export const CartPage = ({ lines }: { lines: CartLine[] }) => (
+export const CartPage = ({ lines, discount }: { lines: CartLine[]; discount?: Discount }) => (
   <Layout title="Cart">
     <section>
       <div class="wrap" style="max-width:960px">
         <h2>Your cart</h2>
         {lines.length ? (
           <>
-            <CartTable lines={lines} editable />
+            <CartTable lines={lines} editable discount={discount} />
+            <div class="actions" style="margin:0 0 8px">
+              <form class="inline" method="post" action="/cart/code" style="margin:0">
+                <input type="text" name="code" placeholder="Discount code, e.g. BLF-WELCOME10" maxlength={24} />
+                <button class="btn ghost small">Apply code</button>
+              </form>
+              {discount && (
+                <form method="post" action="/cart/code" style="margin:0">
+                  <input type="hidden" name="code" value="" />
+                  <button class="btn ghost small">Remove {discount.code}</button>
+                </form>
+              )}
+            </div>
+            <p class="kind" style="margin:0 0 24px">New here? Code <code>BLF-WELCOME10</code> takes 10% off.</p>
             <div class="actions">
               <a class="btn" href="/checkout">Go to checkout</a>
               <span class="kind">Flat {money(SHIPPING_CENTS)} shipping is added at checkout.</span>
@@ -431,13 +445,13 @@ export const CartPage = ({ lines }: { lines: CartLine[] }) => (
   </Layout>
 )
 
-export const CheckoutPage = ({ lines, values = {}, errors }: { lines: CartLine[]; values?: CheckoutValues; errors?: string[] }) => (
+export const CheckoutPage = ({ lines, values = {}, errors, discount }: { lines: CartLine[]; values?: CheckoutValues; errors?: string[]; discount?: Discount }) => (
   <Layout title="Checkout">
     <section>
       <div class="wrap" style="max-width:960px">
         <h2>Checkout</h2>
         {errors && <ul style="color:var(--accent);font-weight:600">{errors.map((e) => <li>{e}</li>)}</ul>}
-        <CartTable lines={lines} shipping />
+        <CartTable lines={lines} shipping discount={discount} />
         <p><a href="/cart">← Edit cart</a></p>
         <form class="stack" method="post" action="/checkout" autocomplete="on">
           <h3>Shipping</h3>
@@ -447,14 +461,14 @@ export const CheckoutPage = ({ lines, values = {}, errors }: { lines: CartLine[]
           <h3>Payment</h3>
           <p class="kind" style="margin:0">Payments are processed by Blämfshöp Pay. Blämfshöp Logistics ships the whole order.</p>
           <CardFields values={values} />
-          <div><button class="btn">Place order · {money(cartTotal(lines) + SHIPPING_CENTS)}</button></div>
+          <div><button class="btn">Place order · {money(cartTotal(lines) - discountCents(lines, discount) + SHIPPING_CENTS)}</button></div>
         </form>
       </div>
     </section>
   </Layout>
 )
 
-export const OrderPlacedPage = ({ id, email, lines }: { id: string; email: string; lines: CartLine[] }) => (
+export const OrderPlacedPage = ({ id, email, lines, discount }: { id: string; email: string; lines: CartLine[]; discount?: Discount }) => (
   <Layout title="Order placed">
     <section>
       <div class="wrap" style="max-width:960px">
@@ -462,7 +476,7 @@ export const OrderPlacedPage = ({ id, email, lines }: { id: string; email: strin
         <p class="lead">
           Your order has been placed with order number <code>{id}</code>. You will receive a separate confirmation email at {email}.
         </p>
-        <CartTable lines={lines} shipping />
+        <CartTable lines={lines} shipping discount={discount} />
         <p><a class="btn ghost" href="/">Keep shopping</a></p>
       </div>
     </section>

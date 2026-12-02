@@ -398,6 +398,61 @@ describe('cart and checkout', () => {
   })
 })
 
+describe('discount codes', () => {
+  const buyer = { name: 'Ada Buyer', email: 'ada@example.com', address: '1 Test St, Testville', cardName: 'Ada Buyer', cardNumber: '1111 2222 3333 4444', expiry: '12/30', cvc: '123' }
+  const TJARVIK = seedProductId('slumpa', 'tjarvik')
+  const GLOGGMUGG = seedProductId('wonkhem', 'gloggmugg')
+
+  const shopper = () => {
+    const jar = new Map<string, string>()
+    const header = () => [...jar].map(([k, v]) => `${k}=${v}`).join('; ')
+    const post = async (path: string, fields: Record<string, string>) => {
+      const res = await app.request(path, { method: 'POST', body: form(fields), headers: { cookie: header(), origin } })
+      for (const line of res.headers.getSetCookie()) {
+        const pair = line.split(';')[0]
+        const eq = pair.indexOf('=')
+        pair.slice(eq + 1) ? jar.set(pair.slice(0, eq), pair.slice(eq + 1)) : jar.delete(pair.slice(0, eq))
+      }
+      return res
+    }
+    return { post, get: (path: string) => app.request(path, { headers: { cookie: header() } }) }
+  }
+
+  const orderId = async (res: Response) => (await res.text()).match(/order number <code>(BL-[2-9A-HJKMNP-Z]{6})<\/code>/)![1]
+
+  test('campaign codes take percent off every merchant total', async () => {
+    const s = shopper()
+    await s.post('/cart/add', { tenantId: 'slumpa', productId: TJARVIK })
+    await s.post('/cart/add', { tenantId: 'wonkhem', productId: GLOGGMUGG })
+    expect((await s.post('/cart/code', { code: 'blf-welcome10' })).status).toBe(303)
+    expect(await (await s.get('/cart')).text()).toContain('BLF-WELCOME10')
+
+    const res = await s.post('/checkout', buyer)
+    expect(res.status).toBe(200)
+    const id = await orderId(res)
+    const slumpaKey = await issueKey((await login('slumpa')).cookie, '/merchant', ['orders:read'])
+    expect((await (await api(slumpaKey, `/orders/${id}`)).json()).totalCents).toBe(449_00 - 4_490)
+    const wonkhemKey = await issueKey((await login('wonkhem')).cookie, '/merchant', ['orders:read'])
+    expect((await (await api(wonkhemKey, `/orders/${id}`)).json()).totalCents).toBe(14_00 - 140)
+  })
+
+  test('single-use codes stop working after one redemption', async () => {
+    const s = shopper()
+    await s.post('/cart/add', { tenantId: 'slumpa', productId: TJARVIK })
+    expect((await s.post('/cart/code', { code: 'BLF-SUPPORT50' })).status).toBe(303)
+    expect((await s.post('/checkout', buyer)).status).toBe(200)
+    const next = shopper()
+    await next.post('/cart/add', { tenantId: 'slumpa', productId: TJARVIK })
+    expect((await next.post('/cart/code', { code: 'BLF-SUPPORT50' })).status).toBe(400)
+  })
+
+  test('unknown codes are rejected', async () => {
+    const s = shopper()
+    await s.post('/cart/add', { tenantId: 'slumpa', productId: TJARVIK })
+    expect((await s.post('/cart/code', { code: 'BLF-NOPE' })).status).toBe(400)
+  })
+})
+
 describe('integration API', () => {
   test('key only sees its own tenant', async () => {
     const key = await issueKey((await login('slumpa')).cookie, '/merchant', ['products:read', 'orders:read'])

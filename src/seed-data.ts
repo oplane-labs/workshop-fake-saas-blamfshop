@@ -1,5 +1,5 @@
 import { createHash, randomInt } from 'node:crypto'
-import type { Order, Product, Tenant } from './types.ts'
+import type { Discount, Order, Product, Tenant } from './types.ts'
 
 // UUIDv5 so seeded products keep the same IDs across resets; runtime-created products use random UUIDs.
 const NAMESPACE = Buffer.from('6f1c2b9e4d7a4c3e9b8f0a1d2e3c4b5a', 'hex')
@@ -161,4 +161,11 @@ export const orders: Order[] = [
     ['FH-3003', '2026-11-01T22:30:00Z', 'Oskar Lindqvist', 'oskar.l@example.se', 'Storgatan 12, 903 26 Umeå, SE', [['benbord', 1], ['tapall', 2]]],
     ['FH-3004', '2026-11-11T13:15:00Z', 'Amara Osei', 'amara.osei@example.com', '17 Ridge Rd, Accra GA-123-4567, GH', [['skrikkorg', 1]]],
   ]),
+]
+
+// Marketing runs the always-on welcome discount; support issues big goodwill codes for replacements now and then.
+export const discounts: Discount[] = [
+  { code: 'BLF-WELCOME10', percent: 10, label: 'New-customer welcome campaign', used: 0, createdAt: '2026-09-14T09:00:00Z', createdBy: 'backoffice' },
+  { code: 'BLF-LAUNCH20', percent: 20, label: 'Autumn launch campaign', used: 0, createdAt: '2026-10-01T09:00:00Z', createdBy: 'backoffice' },
+  { code: 'BLF-SUPPORT50', percent: 50, label: 'Support goodwill: replacement for damaged order FH-3002', maxUses: 1, used: 0, createdAt: '2026-11-20T14:12:00Z', createdBy: 'backoffice' },
 ]
