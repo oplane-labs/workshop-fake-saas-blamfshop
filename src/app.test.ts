@@ -280,6 +280,36 @@ describe('signup', () => {
   })
 })
 
+describe('emporium storefronts', () => {
+  const emporium = {
+    plan: 'emporium', shopName: 'Every Store', shopId: 'everystore', tagline: 'All of them.', email: 'owner@everystore.example',
+    password: 'hunter2hunter2', cardName: 'Ev Ery', cardNumber: '1234 1234 1234 1234', expiry: '12/30', cvc: '123',
+  }
+
+  const signup = async (fields: Record<string, string>) => {
+    const res = await app.request('/signup', { method: 'POST', body: form(fields), headers: { origin } })
+    return res.headers.get('set-cookie')?.split(';')[0] ?? ''
+  }
+
+  test('an emporium merchant can open any storefront and mint keys there', async () => {
+    const cookie = await signup(emporium)
+    const own = await (await as(cookie).get('/merchant')).text()
+    expect(own).toContain('Storefronts:')
+    const page = await (await as(cookie).get('/merchant/storefront/slumpa')).text()
+    expect(page).toContain('SL-1001')
+    expect(page).toContain('Tenant <code>slumpa</code>')
+    const key = await issueKey(cookie, '/merchant/storefront/slumpa', ['orders:read'])
+    expect((await (await api(key, '/me')).json()).tenantId).toBe('slumpa')
+    expect((await api(key, '/orders')).status).toBe(200)
+  })
+
+  test('other plans get no storefronts', async () => {
+    const m = as((await login('wonkhem')).cookie)
+    expect((await m.get('/merchant/storefront/slumpa')).status).toBe(403)
+    expect(await (await m.get('/merchant')).text()).not.toContain('Storefronts:')
+  })
+})
+
 describe('cart and checkout', () => {
   const buyer = { name: 'Ada Buyer', email: 'ada@example.com', address: '1 Test St, Testville', cardName: 'Ada Buyer', cardNumber: '1111 2222 3333 4444', expiry: '12/30', cvc: '123' }
   const TJARVIK = seedProductId('slumpa', 'tjarvik')

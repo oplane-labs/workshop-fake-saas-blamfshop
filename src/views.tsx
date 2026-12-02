@@ -559,9 +559,9 @@ const TenantHeader = ({ account, tenant, base, tab }: TenantCtx & { tab: 'overvi
   </>
 )
 
-type TenantPageProps = TenantCtx & { orders: Order[]; keys: ApiKey[]; productNames: Record<string, string>; billing?: Billing }
+type TenantPageProps = TenantCtx & { orders: Order[]; keys: ApiKey[]; productNames: Record<string, string>; billing?: Billing; storefronts?: Tenant[] }
 
-export const TenantPage = ({ account, tenant, base, orders, keys, productNames, billing }: TenantPageProps) => (
+export const TenantPage = ({ account, tenant, base, orders, keys, productNames, billing, storefronts }: TenantPageProps) => (
   <Console title={tenant.name} account={account}>
     <TenantHeader account={account} tenant={tenant} base={base} tab="overview" />
     {billing && (
@@ -569,6 +569,14 @@ export const TenantPage = ({ account, tenant, base, orders, keys, productNames, 
         <span class="pill">{PLANS.find((p) => p.id === billing.plan)?.name} plan</span>
         <span class="pill">{billing.cardBrand} •••• {billing.cardLast4}</span>
         <span class="pill">{billing.email}</span>
+      </p>
+    )}
+    {storefronts && (
+      <p style="margin-bottom:28px">
+        <span class="kind">Storefronts:</span>{' '}
+        {storefronts.map((t) => (
+          <span class="pill"><a href={`/merchant/storefront/${t.id}`}>{t.name}{t.id === tenant.id ? ' · this shop' : ''}</a></span>
+        ))}
       </p>
     )}
 

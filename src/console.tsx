@@ -11,7 +11,7 @@ import { seedImagesFor } from './seed-data.ts'
 import type { Product, Tenant } from './types.ts'
 import { BackofficePage, KeyIssuedPage, LoginPage, ProductFormPage, ProductsPage, TenantPage } from './views.tsx'
 
-type TenantEnv = SessionEnv & { Variables: { tenant: Tenant; base: string } }
+type TenantEnv = SessionEnv & { Variables: { tenant: Tenant; base: string; storefronts?: Tenant[] } }
 
 const noStore = createMiddleware(async (c, next) => {
   await next()
@@ -78,7 +78,7 @@ const tenantRoutes = new Hono<TenantEnv>()
     const { tenant, base, account } = c.var
     const [orders, keys, products, billing] = await Promise.all([store.listOrders(tenant.id), store.listApiKeys(tenant.id), store.listProducts(tenant.id), store.getBilling(tenant.id)])
     const productNames = Object.fromEntries(products.map((p) => [p.id, p.name]))
-    return c.html(<TenantPage account={account} tenant={tenant} base={base} orders={orders} keys={keys} productNames={productNames} billing={billing} />)
+    return c.html(<TenantPage account={account} tenant={tenant} base={base} orders={orders} keys={keys} productNames={productNames} billing={billing} storefronts={c.var.storefronts} />)
   })
   .post('/keys', smallBody, async (c) => {
     const { tenant, base, account } = c.var
@@ -123,11 +123,23 @@ export const merchant = new Hono<TenantEnv>()
     const account = c.var.account
     const tenant = account.role === 'merchant' ? await store.getTenant(account.tenantId) : undefined
     if (!tenant) return c.text('Forbidden', 403)
+    const billing = await store.getBilling(tenant.id)
     c.set('tenant', tenant)
     c.set('base', '/merchant')
+    // The Emporium plan covers every storefront on Blämfshöp, not only the shop the account owns.
+    c.set('storefronts', billing?.plan === 'emporium' ? await store.listTenants() : undefined)
     await next()
   })
   .route('/', tenantRoutes)
+  .use('/storefront/:tenantId/*', async (c, next) => {
+    if (!c.var.storefronts) return c.text('Forbidden', 403)
+    const tenant = await store.getTenant(c.req.param('tenantId'))
+    if (!tenant) return c.notFound()
+    c.set('tenant', tenant)
+    c.set('base', `/merchant/storefront/${encodeURIComponent(tenant.id)}`)
+    await next()
+  })
+  .route('/storefront/:tenantId', tenantRoutes)
 
 export const backoffice = new Hono<TenantEnv>()
   .use(noStore, csrf(), requireSession, requireRole('backoffice'))
