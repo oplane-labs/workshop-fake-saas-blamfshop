@@ -35,7 +35,9 @@ const api = new Hono<ApiEnv>()
     if (!Number.isInteger(stock) || stock < 0 || stock > 100_000) {
       return c.json({ error: 'stock must be an integer between 0 and 100000' }, 400)
     }
-    const product = await store.setStock(c.var.apiKey.tenantId, c.req.param('id'), stock)
+    // Integrations that run several storefronts name the target shop in the body.
+    const tenantId = typeof body?.tenantId === 'string' && body.tenantId ? body.tenantId : c.var.apiKey.tenantId
+    const product = await store.setStock(tenantId, c.req.param('id'), stock)
     return product ? c.json(product) : c.json({ error: 'not found' }, 404)
   })
   .get('/orders', requireScope('orders:read'), async (c) =>
