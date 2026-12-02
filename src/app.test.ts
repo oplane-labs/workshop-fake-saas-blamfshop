@@ -422,6 +422,14 @@ describe('integration API', () => {
     expect((await patch(KLOMPA)).status).toBe(404)
   })
 
+  test('price updates through the API', async () => {
+    const key = await issueKey((await login('slumpa')).cookie, '/merchant', ['products:write'])
+    const patch = (priceCents: number) => api(key, `/products/${KLOMPA}`, { method: 'PATCH', body: JSON.stringify({ priceCents }) })
+    expect((await (await patch(123_00)).json()).priceCents).toBe(123_00)
+    expect((await (await patch(899_00)).json()).priceCents).toBe(899_00)
+    expect((await api(key, `/products/${KLOMPA}`, { method: 'PATCH', body: JSON.stringify({}) })).status).toBe(400)
+  })
+
   test('revoked key is rejected', async () => {
     const { cookie } = await login('fotterhus')
     const key = await issueKey(cookie, '/merchant', ['products:read'])

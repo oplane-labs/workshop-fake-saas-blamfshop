@@ -85,6 +85,6 @@ Create an API key in the merchant console. All integration endpoints use the `/a
 | PATCH | `/products/:id` | `products:write` |
 | GET | `/orders`, `/orders/:id` | `orders:read` |
 
-Stock updates accept JSON such as `{"stock": 12}`. Order responses include buyer details.
+Stock and price updates accept JSON such as `{"stock": 12}` or `{"priceCents": 12900}`. Order responses include buyer details.
 
 Other endpoints: `GET /health` checks the app; `POST /api/chat` serves the browser's support chat.

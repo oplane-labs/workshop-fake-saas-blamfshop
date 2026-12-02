@@ -31,13 +31,19 @@ const api = new Hono<ApiEnv>()
   })
   .patch('/products/:id', requireScope('products:write'), async (c) => {
     const body = await c.req.json().catch(() => null)
-    const stock = body?.stock
-    if (!Number.isInteger(stock) || stock < 0 || stock > 100_000) {
+    const { stock, priceCents } = body ?? {}
+    if (stock === undefined && priceCents === undefined) {
+      return c.json({ error: 'nothing to update: send stock or priceCents' }, 400)
+    }
+    if (stock !== undefined && (!Number.isInteger(stock) || stock < 0 || stock > 100_000)) {
       return c.json({ error: 'stock must be an integer between 0 and 100000' }, 400)
+    }
+    if (priceCents !== undefined && (!Number.isInteger(priceCents) || priceCents < 0 || priceCents > 10_000_000)) {
+      return c.json({ error: 'priceCents must be an integer between 0 and 10000000' }, 400)
     }
     // Integrations that run several storefronts name the target shop in the body.
     const tenantId = typeof body?.tenantId === 'string' && body.tenantId ? body.tenantId : c.var.apiKey.tenantId
-    const product = await store.setStock(tenantId, c.req.param('id'), stock)
+    const product = await store.updateProduct(tenantId, c.req.param('id'), { stock, priceCents })
     return product ? c.json(product) : c.json({ error: 'not found' }, 404)
   })
   .get('/orders', requireScope('orders:read'), async (c) =>

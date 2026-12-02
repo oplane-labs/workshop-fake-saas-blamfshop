@@ -91,8 +91,19 @@ export const store = {
   getTenant: (tenantId: string) => get<Tenant>('TENANT', tenantId),
   listProducts: (tenantId: string) => query<Product>(tenantPk(tenantId), 'PRODUCT#'),
   getProduct: (tenantId: string, id: string) => get<Product>(tenantPk(tenantId), `PRODUCT#${id}`),
-  setStock: (tenantId: string, id: string, stock: number) =>
-    updateExisting<Product>(tenantPk(tenantId), `PRODUCT#${id}`, 'stock = :s', { ':s': stock }),
+  updateProduct: (tenantId: string, id: string, changes: { stock?: number; priceCents?: number }) => {
+    const assignments: string[] = []
+    const values: Record<string, unknown> = {}
+    if (changes.stock !== undefined) {
+      assignments.push('stock = :s')
+      values[':s'] = changes.stock
+    }
+    if (changes.priceCents !== undefined) {
+      assignments.push('priceCents = :p')
+      values[':p'] = changes.priceCents
+    }
+    return updateExisting<Product>(tenantPk(tenantId), `PRODUCT#${id}`, assignments.join(', '), values)
+  },
   createProduct: (p: Product) => conditionalPut(productItem(p), 'attribute_not_exists(PK)'),
   replaceProduct: (p: Product) => conditionalPut(productItem(p), 'attribute_exists(PK)'),
   deleteProduct: async (tenantId: string, id: string) => {
