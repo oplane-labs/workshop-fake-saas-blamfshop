@@ -8,7 +8,7 @@
       "domainName": "blamfshop.labs.oplane.io",
       "hostedZoneId": "Z0340010QMR6FL3MQ3BR",
       "appRegion": "eu-north-1",
-      "allowedCountries": ["SE"],
+      "allowedCountries": ["SE", "GB"],
       "budgetEmail": "carl@oplane.io",
       "budgetUsd": 200
     }
