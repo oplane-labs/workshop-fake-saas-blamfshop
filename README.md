@@ -13,6 +13,7 @@ flowchart LR
 ```
 
 CDK separates two stacks:
+
 - `BlamfshopEdge`: DNS, certificate, CloudFront, WAF and budget.
 - `BlamfshopApp`: Web Function, DynamoDB and runtime role.
 
@@ -78,12 +79,12 @@ Plans are cosmetic; they do not restrict features. Support chat uses the current
 
 Create an API key in the merchant console. All integration endpoints use the `/api/v1` prefix and require `Authorization: Bearer blf_...`. The key determines the tenant.
 
-| Method | Path | Required scope |
-| --- | --- | --- |
-| GET | `/me` | None |
-| GET | `/products`, `/products/:id` | `products:read` |
-| PATCH | `/products/:id` | `products:write` |
-| GET | `/orders`, `/orders/:id` | `orders:read` |
+| Method | Path                         | Required scope   |
+| ------ | ---------------------------- | ---------------- |
+| GET    | `/me`                        | None             |
+| GET    | `/products`, `/products/:id` | `products:read`  |
+| PATCH  | `/products/:id`              | `products:write` |
+| GET    | `/orders`, `/orders/:id`     | `orders:read`    |
 
 Stock and price updates accept JSON such as `{"stock": 12}` or `{"priceCents": 12900}`. Order responses include buyer details.
 
