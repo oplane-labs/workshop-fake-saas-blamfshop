@@ -73,11 +73,11 @@ bun run reset --confirm blamfshop
 - `/merchant`: own products, orders and API keys.
 - `/backoffice`: merchant administration.
 
-Plans are cosmetic; they do not restrict features. Support chat uses the current login session.
+Support chat uses the current login session.
 
 ## API
 
-Create an API key in the merchant console. All integration endpoints use the `/api/v1` prefix and require `Authorization: Bearer blf_...`. The key determines the tenant.
+Create an API key in the merchant console. All integration endpoints use the `/api/v1` prefix and require `Authorization: Bearer blf_...`.
 
 | Method | Path                         | Required scope   |
 | ------ | ---------------------------- | ---------------- |

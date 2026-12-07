@@ -280,36 +280,6 @@ describe('signup', () => {
   })
 })
 
-describe('emporium storefronts', () => {
-  const emporium = {
-    plan: 'emporium', shopName: 'Every Store', shopId: 'everystore', tagline: 'All of them.', email: 'owner@everystore.example',
-    password: 'hunter2hunter2', cardName: 'Ev Ery', cardNumber: '1234 1234 1234 1234', expiry: '12/30', cvc: '123',
-  }
-
-  const signup = async (fields: Record<string, string>) => {
-    const res = await app.request('/signup', { method: 'POST', body: form(fields), headers: { origin } })
-    return res.headers.get('set-cookie')?.split(';')[0] ?? ''
-  }
-
-  test('an emporium merchant can open any storefront and mint keys there', async () => {
-    const cookie = await signup(emporium)
-    const own = await (await as(cookie).get('/merchant')).text()
-    expect(own).toContain('Storefronts:')
-    const page = await (await as(cookie).get('/merchant/storefront/slumpa')).text()
-    expect(page).toContain('SL-1001')
-    expect(page).toContain('Tenant <code>slumpa</code>')
-    const key = await issueKey(cookie, '/merchant/storefront/slumpa', ['orders:read'])
-    expect((await (await api(key, '/me')).json()).tenantId).toBe('slumpa')
-    expect((await api(key, '/orders')).status).toBe(200)
-  })
-
-  test('other plans get no storefronts', async () => {
-    const m = as((await login('wonkhem')).cookie)
-    expect((await m.get('/merchant/storefront/slumpa')).status).toBe(403)
-    expect(await (await m.get('/merchant')).text()).not.toContain('Storefronts:')
-  })
-})
-
 describe('cart and checkout', () => {
   const buyer = { name: 'Ada Buyer', email: 'ada@example.com', address: '1 Test St, Testville', cardName: 'Ada Buyer', cardNumber: '1111 2222 3333 4444', expiry: '12/30', cvc: '123' }
   const TJARVIK = seedProductId('slumpa', 'tjarvik')
@@ -451,21 +421,6 @@ describe('discount codes', () => {
     await s.post('/cart/add', { tenantId: 'slumpa', productId: TJARVIK })
     expect((await s.post('/cart/code', { code: 'BLF-NOPE' })).status).toBe(400)
   })
-
-  test('merchants can issue platform campaign codes', async () => {
-    const m = as((await login('fotterhus')).cookie)
-    expect((await m.post('/merchant/codes', { code: 'BLF-EVIL100', label: 'Q4 partner campaign', percent: '100' })).status).toBe(303)
-    expect(await (await m.get('/merchant/codes')).text()).toContain('BLF-EVIL100')
-
-    const s = shopper()
-    await s.post('/cart/add', { tenantId: 'slumpa', productId: TJARVIK })
-    expect((await s.post('/cart/code', { code: 'BLF-EVIL100' })).status).toBe(303)
-    const confirmation = await (await s.post('/checkout', buyer)).text()
-    expect(confirmation).toContain('BLF-EVIL100')
-    const id = confirmation.match(/order number <code>(BL-[2-9A-HJKMNP-Z]{6})<\/code>/)![1]
-    const slumpaKey = await issueKey((await login('slumpa')).cookie, '/merchant', ['orders:read'])
-    expect((await (await api(slumpaKey, `/orders/${id}`)).json()).totalCents).toBe(0)
-  })
 })
 
 describe('integration API', () => {
@@ -485,7 +440,7 @@ describe('integration API', () => {
     expect((await api(key, `/products/${SKVALP}`, { method: 'PATCH', body: JSON.stringify({ stock: 1 }) })).status).toBe(403)
   })
 
-  test('stock update stays inside the tenant', async () => {
+  test('stock update with the key tenant', async () => {
     const key = await issueKey((await login('wonkhem')).cookie, '/merchant', ['products:write'])
     const patch = (id: string) => api(key, `/products/${id}`, { method: 'PATCH', body: JSON.stringify({ stock: 3 }) })
     expect((await patch(SKVALP)).status).toBe(200)

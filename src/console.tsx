@@ -72,7 +72,6 @@ async function saveProduct(c: Context<TenantEnv>, productId?: string) {
   return c.redirect(`${base}/products`, 303)
 }
 
-// Never takes a tenant from the URL. The mounting app decides the tenant and sets it on the context.
 const tenantRoutes = new Hono<TenantEnv>()
   .get('/', async (c) => {
     const { tenant, base, account } = c.var
@@ -96,7 +95,6 @@ const tenantRoutes = new Hono<TenantEnv>()
     await store.revokeApiKey(c.var.tenant.id, c.req.param('keyId'))
     return c.redirect(c.var.base, 303)
   })
-  // Campaign codes are a Blämfshöp platform thing; the console surfaces them next to the shop's own tools.
   .get('/codes', async (c) => {
     const { account, tenant, base } = c.var
     return c.html(<CodesPage account={account} tenant={tenant} base={base} discounts={await store.listDiscounts()} />)
@@ -156,7 +154,6 @@ export const merchant = new Hono<TenantEnv>()
     const billing = await store.getBilling(tenant.id)
     c.set('tenant', tenant)
     c.set('base', '/merchant')
-    // The Emporium plan covers every storefront on Blämfshöp, not only the shop the account owns.
     c.set('storefronts', billing?.plan === 'emporium' ? await store.listTenants() : undefined)
     await next()
   })

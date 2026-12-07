@@ -6,7 +6,6 @@ export type Tenant = {
   tagline: string
 }
 
-// Merchants act only on their own tenant; backoffice operates across all tenants.
 export type Account =
   | { username: string; role: 'merchant'; tenantId: string; passwordHash: string }
   | { username: string; role: 'backoffice'; passwordHash: string }
@@ -57,7 +56,6 @@ export type ApiKey = {
   lastUsedAt?: string
 }
 
-// Campaign codes are platform-wide: Blämfshöp marketing and support issue them, not an individual shop.
 export type Discount = {
   code: string
   percent: number
