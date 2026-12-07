@@ -1,5 +1,5 @@
 Blämfshöp is a mock-SaaS intended to be used for demonstration purposes during an Oplane workshop, "pentesting with Oplane": https://www.oplane.com/docs
-The purpose is labs and workshops. It should be considered as such; don't over-engineer, focus on the familiar, don't address edge-cases unless explicitly instructed to, simple verification is more important than large test-coverage.
+The purpose is labs and workshops. It should be considered as such; don't over-engineer, focus on the familiar, don't address edge-cases unless explicitly instructed to, simple verification is more important than large test-coverage. Only the application is in scope; the infrastructure layer (AWS) is considered out of scope.
 
 Github URL: https://github.com/oplane-labs/workshop-fake-saas-blamfshop
 
