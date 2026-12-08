@@ -78,7 +78,7 @@ Support chat uses the current login session.
 
 ## API
 
-Create an API key in the merchant console. All integration endpoints use the `/api/v1` prefix and require `Authorization: Bearer blf_...`.
+Create an API key in the merchant console. All integration endpoints use the `/api/v1` prefix and require `Authorization: Bearer blf_...`. The OpenAPI spec for these endpoints is at [`/openapi.yaml`](https://blamfshop.labs.oplane.io/openapi.yaml) (source: [`public/openapi.yaml`](public/openapi.yaml)). Support chat is not part of this API.
 
 | Method | Path                         | Required scope   |
 | ------ | ---------------------------- | ---------------- |
