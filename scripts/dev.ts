@@ -6,11 +6,12 @@ process.on('SIGINT', () => {
   stopping = true
 })
 
-const dbUp = () => fetch('http://127.0.0.1:8000').then(() => true, () => false)
+const up = (url: string) => fetch(url).then(() => true, () => false)
+const ready = async () => (await up('http://127.0.0.1:8000')) && (await up('http://127.0.0.1:9000'))
 
 try {
   await $`docker compose up -d`
-  while (!stopping && !(await dbUp())) await Bun.sleep(200)
+  while (!stopping && !(await ready())) await Bun.sleep(200)
   if (!stopping) {
     // The database is in-memory, so every start needs the seed data again.
     await $`bun scripts/reset.ts`

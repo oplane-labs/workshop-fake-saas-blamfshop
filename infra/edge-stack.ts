@@ -5,6 +5,7 @@ import * as cloudfront from 'aws-cdk-lib/aws-cloudfront'
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins'
 import * as route53 from 'aws-cdk-lib/aws-route53'
 import * as targets from 'aws-cdk-lib/aws-route53-targets'
+import * as s3 from 'aws-cdk-lib/aws-s3'
 import * as wafv2 from 'aws-cdk-lib/aws-wafv2'
 import type { Construct } from 'constructs'
 import type { Config } from './app.ts'
@@ -29,7 +30,7 @@ const rateLimit = (name: string, priority: number, limit: number, path?: string)
 })
 
 export class EdgeStack extends Stack {
-  constructor(scope: Construct, id: string, props: StackProps & { config: Config; originDomain: string }) {
+  constructor(scope: Construct, id: string, props: StackProps & { config: Config; originDomain: string; imagesBucket: string }) {
     super(scope, id, props)
     const { config } = props
 
@@ -78,6 +79,22 @@ export class EdgeStack extends Stack {
       originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
     })
 
+    const bucket = s3.Bucket.fromBucketAttributes(this, 'Images', { bucketName: props.imagesBucket, region: config.appRegion })
+    const imageHeaders = new cloudfront.ResponseHeadersPolicy(this, 'ImageHeaders', {
+      responseHeadersPolicyName: 'blamfshop-images',
+      securityHeadersBehavior: {
+        contentSecurityPolicy: { contentSecurityPolicy: "default-src 'none'", override: true },
+        contentTypeOptions: { override: true },
+      },
+      customHeadersBehavior: { customHeaders: [{ header: 'Cross-Origin-Resource-Policy', value: 'cross-origin', override: true }] },
+    })
+    const image: cloudfront.BehaviorOptions = {
+      origin: origins.S3BucketOrigin.withOriginAccessControl(bucket),
+      viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+      cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+      responseHeadersPolicy: imageHeaders,
+    }
+
     const distribution = new cloudfront.Distribution(this, 'Distribution', {
       comment: 'blamfshop',
       domainNames: [config.domainName],
@@ -95,8 +112,8 @@ export class EdgeStack extends Stack {
       },
       additionalBehaviors: {
         '/fonts/*': cached(cloudfront.CachePolicy.CACHING_OPTIMIZED),
-        '/products/*': cached(cloudfront.CachePolicy.CACHING_OPTIMIZED),
-        '/images/*': cached(cloudfront.CachePolicy.CACHING_OPTIMIZED),
+        '/products/*': image,
+        '/images/*': image,
       },
     })
 

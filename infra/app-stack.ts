@@ -4,6 +4,7 @@ import * as dynamodb from 'aws-cdk-lib/aws-dynamodb'
 import * as iam from 'aws-cdk-lib/aws-iam'
 import * as lambda from 'aws-cdk-lib/aws-lambda'
 import * as logs from 'aws-cdk-lib/aws-logs'
+import * as s3 from 'aws-cdk-lib/aws-s3'
 import { Asset } from 'aws-cdk-lib/aws-s3-assets'
 import type { Construct } from 'constructs'
 import type { Config } from './app.ts'
@@ -21,7 +22,6 @@ export class AppStack extends Stack {
       partitionKey: { name: 'PK', type: dynamodb.AttributeType.STRING },
       sortKey: { name: 'SK', type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
-      // One 400 KB image item costs 400 write units, so the cap must sit well above that.
       maxReadRequestUnits: 2000,
       maxWriteRequestUnits: 1000,
       removalPolicy: RemovalPolicy.DESTROY,
@@ -31,6 +31,21 @@ export class AppStack extends Stack {
       partitionKey: { name: 'hash', type: dynamodb.AttributeType.STRING },
       projectionType: dynamodb.ProjectionType.KEYS_ONLY,
     })
+
+    const images = new s3.Bucket(this, 'Images', {
+      bucketName: `blamfshop-images-${this.account}-${this.region}`,
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      enforceSSL: true,
+      removalPolicy: RemovalPolicy.DESTROY,
+    })
+    images.addToResourcePolicy(
+      new iam.PolicyStatement({
+        principals: [new iam.ServicePrincipal('cloudfront.amazonaws.com')],
+        actions: ['s3:GetObject'],
+        resources: [images.arnForObjects('*')],
+        conditions: { StringEquals: { 'AWS:SourceAccount': this.account } },
+      }),
+    )
 
     const logGroup = new logs.LogGroup(this, 'Logs', {
       logGroupName: '/blamfshop/web',
@@ -48,6 +63,10 @@ export class AppStack extends Stack {
             new iam.PolicyStatement({
               actions: ['dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:UpdateItem', 'dynamodb:DeleteItem', 'dynamodb:Query', 'dynamodb:ConditionCheckItem'],
               resources: [table.tableArn, `${table.tableArn}/index/*`],
+            }),
+            new iam.PolicyStatement({
+              actions: ['s3:GetObject', 's3:PutObject'],
+              resources: [images.arnForObjects('images/*')],
             }),
             new iam.PolicyStatement({
               actions: ['bedrock:InvokeModel', 'bedrock:InvokeModelWithResponseStream'],
@@ -81,6 +100,7 @@ export class AppStack extends Stack {
         timeoutSeconds: 60,
         environmentVariables: {
           TABLE_NAME: table.tableName,
+          BUCKET_NAME: images.bucketName,
           CHAT_MODEL_ID: CHAT_PROFILE,
           // A new secret per deploy logs everyone out, which is acceptable for a workshop.
           SESSION_SECRET: randomBytes(32).toString('base64url'),
@@ -96,7 +116,7 @@ export class AppStack extends Stack {
       // IamAuth plus CloudFront OAC: the Lambda domain rejects unsigned requests, so WAF cannot be bypassed.
       authType: 'IamAuth',
       revisionWeights: [{ revisionId: revision.attrRevisionId, weight: 100 }],
-      scalingConfig: { maxEnvironments: 2 },
+      scalingConfig: { maxEnvironments: 10 },
       throttleConfig: { rateLimit: 100 },
     })
 
@@ -119,5 +139,6 @@ export class AppStack extends Stack {
 
     new CfnOutput(this, 'EndpointDomain', { value: endpoint.attrDomainName })
     new CfnOutput(this, 'TableName', { value: table.tableName })
+    new CfnOutput(this, 'ImagesBucket', { value: images.bucketName })
   }
 }

@@ -28,7 +28,7 @@ bun install
 bun run dev
 ```
 
-`bun run dev` starts DynamoDB Local, loads the seed data and serves http://localhost:5173. Ctrl+C stops the app and the database. The database is in-memory, so every start begins from fresh seed data.
+`bun run dev` starts DynamoDB Local and a moto S3 emulator, loads the seed data and serves http://localhost:5173. Ctrl+C stops the app and both emulators. Both are in-memory, so every start begins from fresh seed data.
 
 Tests need the database without the app: run `bun run db`, then `bun run test`.
 
@@ -43,11 +43,11 @@ bun run bootstrap
 bun run deploy
 ```
 
-Deployment builds and packages the app, deploys it first, then updates the edge origin. **Redeploying signs everyone out.** Check `/health` after deployment.
+Deployment builds and packages the app, deploys it first, syncs the seed images to the images bucket, then updates the edge. CloudFront serves `/products/*` and `/images/*` from the bucket; everything else goes to the Lambda. **Redeploying signs everyone out.** Check `/health` after deployment.
 
 ## Reset and recovery
 
-To wipe the deployed table and restore the workshop data:
+To wipe the deployed table and uploaded images, and restore the workshop data:
 
 ```sh
 bun run reset --confirm blamfshop
@@ -60,6 +60,7 @@ Deployed passwords are saved in the ignored `.env.workshop` file. Reset preserve
 If a data reset is not enough, recreate the app stack while keeping the edge:
 
 ```sh
+aws s3 rm s3://blamfshop-images-705229899662-eu-north-1 --recursive
 bun run cdk destroy BlamfshopApp
 bun run deploy
 bun run reset --confirm blamfshop

@@ -4,19 +4,20 @@
   "type": "module",
   "scripts": {
     "db": "docker compose up -d",
-    "reset": "TABLE_NAME=blamfshop AWS_REGION=eu-north-1 bun scripts/reset.ts",
+    "reset": "TABLE_NAME=blamfshop BUCKET_NAME=blamfshop-images-705229899662-eu-north-1 AWS_REGION=eu-north-1 bun scripts/reset.ts",
     "reset:local": "APP_ENV=local bun scripts/reset.ts",
     "dev": "APP_ENV=local bun scripts/dev.ts",
     "build": "vite build",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
-    "test": "APP_ENV=local TABLE_NAME=mock-saas-test bun test",
+    "test": "APP_ENV=local TABLE_NAME=mock-saas-test BUCKET_NAME=mock-saas-test bun test",
     "crop-assets": "bun scripts/crop-assets.ts",
     "bootstrap": "bun scripts/bootstrap.ts",
     "deploy": "bun scripts/deploy.ts --require-approval never"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1167.0",
+    "@aws-sdk/client-s3": "^3.1167.0",
     "@aws-sdk/lib-dynamodb": "^3.1167.0",
     "@hono/node-server": "^2.1.8",
     "@strands-agents/sdk": "^1.25.0",

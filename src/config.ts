@@ -1,9 +1,11 @@
-// Fail closed: only an explicit APP_ENV=local enables DynamoDB Local, a dev session secret and non-Secure cookies.
+// Fail closed: only an explicit APP_ENV=local enables DynamoDB Local, the S3 emulator, a dev session secret and non-Secure cookies.
 export const isLocal = process.env.APP_ENV === 'local'
 
 export const config = {
   tableName: process.env.TABLE_NAME ?? (isLocal ? 'mock-saas' : required('TABLE_NAME')),
   dynamoEndpoint: isLocal ? (process.env.DYNAMODB_ENDPOINT ?? 'http://127.0.0.1:8000') : undefined,
+  bucketName: process.env.BUCKET_NAME ?? (isLocal ? 'mock-saas' : required('BUCKET_NAME')),
+  s3Endpoint: isLocal ? (process.env.S3_ENDPOINT ?? 'http://127.0.0.1:9000') : undefined,
   region: process.env.AWS_REGION ?? 'eu-north-1',
   chatModelId: process.env.CHAT_MODEL_ID ?? 'eu.anthropic.claude-haiku-4-5-20251001-v1:0',
   // Lazy so scripts that only touch the table (reset) need no session secret.

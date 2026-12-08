@@ -7,8 +7,6 @@ export const UPLOAD = {
   maxPixels: 40_000_000,
   formats: ['jpeg', 'png', 'webp'] as const,
   outputSide: 800,
-  // DynamoDB items cap at 400 KB; leave room for the key and attributes.
-  maxStoredBytes: 350 * 1024,
 }
 
 export const UPLOAD_ACCEPT = 'image/jpeg,image/png,image/webp'
@@ -30,14 +28,11 @@ export async function processUpload(file: File): Promise<{ bytes: Buffer } | { e
   if (!meta.width || !meta.height || meta.width * meta.height > UPLOAD.maxPixels) return { error: 'Image dimensions are too large.' }
   if (Math.min(meta.width, meta.height) < UPLOAD.minSide) return { error: `Image must be at least ${UPLOAD.minSide}×${UPLOAD.minSide} px.` }
 
-  for (const quality of [80, 60]) {
-    const bytes = await sharp(input, { limitInputPixels: UPLOAD.maxPixels })
-      .rotate()
-      .resize(UPLOAD.outputSide, UPLOAD.outputSide, { fit: 'contain', background: '#ffffff' })
-      .flatten({ background: '#ffffff' })
-      .webp({ quality })
-      .toBuffer()
-    if (bytes.length <= UPLOAD.maxStoredBytes) return { bytes }
-  }
-  return { error: 'Image is too detailed to store. Try a simpler picture.' }
+  const bytes = await sharp(input, { limitInputPixels: UPLOAD.maxPixels })
+    .rotate()
+    .resize(UPLOAD.outputSide, UPLOAD.outputSide, { fit: 'contain', background: '#ffffff' })
+    .flatten({ background: '#ffffff' })
+    .webp({ quality: 80 })
+    .toBuffer()
+  return { bytes }
 }

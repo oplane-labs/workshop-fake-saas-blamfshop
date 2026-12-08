@@ -25,4 +25,5 @@ new AppStack(app, 'BlamfshopApp', {
 
 // The edge stack lives in us-east-1 and outlives the app stack, so it takes the endpoint domain as input instead of a cross-region reference.
 const originDomain = app.node.tryGetContext('originDomain')
-if (originDomain) new EdgeStack(app, 'BlamfshopEdge', { env: { account, region: 'us-east-1' }, config, originDomain })
+const imagesBucket = app.node.tryGetContext('imagesBucket')
+if (originDomain && imagesBucket) new EdgeStack(app, 'BlamfshopEdge', { env: { account, region: 'us-east-1' }, config, originDomain, imagesBucket })

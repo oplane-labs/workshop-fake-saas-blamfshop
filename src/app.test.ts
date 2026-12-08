@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 import sharp from 'sharp'
-import { loadSeedData, recreateLocalTable } from '../scripts/reset.ts'
+import { loadSeedData, recreateLocalBucket, recreateLocalTable } from '../scripts/reset.ts'
 import app from './app.tsx'
 import { store } from './store.ts'
 import { UPLOAD } from './images.ts'
@@ -14,6 +14,7 @@ const origin = 'http://localhost'
 
 beforeAll(async () => {
   await recreateLocalTable()
+  await recreateLocalBucket()
   await loadSeedData()
 })
 

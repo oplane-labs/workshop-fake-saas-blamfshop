@@ -2,12 +2,14 @@ import { writeFile } from 'node:fs/promises'
 import { parseEnv } from 'node:util'
 import { CreateTableCommand, DeleteTableCommand, ResourceNotFoundException, waitUntilTableExists } from '@aws-sdk/client-dynamodb'
 import { BatchWriteCommand, ScanCommand, type BatchWriteCommandInput, type BatchWriteCommandOutput } from '@aws-sdk/lib-dynamodb'
+import { BucketAlreadyOwnedByYou, CreateBucketCommand, DeleteObjectsCommand, paginateListObjectsV2, type BucketLocationConstraint } from '@aws-sdk/client-s3'
 import { config, isLocal } from '../src/config.ts'
 import { hashPassword } from '../src/auth.ts'
 import { accounts, discounts, orders, products, seedPasswords, tenants } from '../src/seed-data.ts'
-import { accountItem, ddb, discountItem, HASH_INDEX, orderItem, productItem, tenantItem } from '../src/store.ts'
+import { accountItem, ddb, discountItem, HASH_INDEX, orderItem, productItem, s3, tenantItem, UPLOADS_PREFIX } from '../src/store.ts'
 
 const TableName = config.tableName
+const Bucket = config.bucketName
 
 export async function workshopPasswords() {
   const file = Bun.file('.env.workshop')
@@ -41,6 +43,24 @@ export async function recreateLocalTable() {
     }),
   )
   await waitUntilTableExists({ client: ddb, maxWaitTime: 30 }, { TableName })
+}
+
+export async function recreateLocalBucket() {
+  if (!isLocal) throw new Error('refusing to recreate a non-local bucket')
+  await s3.send(new CreateBucketCommand({ Bucket, CreateBucketConfiguration: { LocationConstraint: config.region as BucketLocationConstraint } })).catch((err) => {
+    if (!(err instanceof BucketAlreadyOwnedByYou)) throw err
+  })
+  await wipeUploads()
+}
+
+async function wipeUploads() {
+  let deleted = 0
+  for await (const page of paginateListObjectsV2({ client: s3 }, { Bucket, Prefix: UPLOADS_PREFIX })) {
+    const Objects = (page.Contents ?? []).map(({ Key }) => ({ Key }))
+    if (Objects.length) await s3.send(new DeleteObjectsCommand({ Bucket, Delete: { Objects } }))
+    deleted += Objects.length
+  }
+  return deleted
 }
 
 export async function loadSeedData(passwords = seedPasswords(isLocal, process.env.SEED_PASSWORDS)) {
@@ -86,8 +106,10 @@ if (import.meta.main) {
   const passwords = isLocal ? seedPasswords(true, process.env.SEED_PASSWORDS) : await workshopPasswords()
   if (isLocal) {
     await recreateLocalTable()
+    await recreateLocalBucket()
   } else {
     console.log(`deleted ${await wipeTable()} items from ${TableName}`)
+    console.log(`deleted ${await wipeUploads()} uploads from ${Bucket}`)
   }
   console.log(`reset ${TableName}: loaded ${await loadSeedData(passwords)} seed items`)
 }

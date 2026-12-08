@@ -1,5 +1,6 @@
 import { ConditionalCheckFailedException, DynamoDBClient, TransactionCanceledException } from '@aws-sdk/client-dynamodb'
 import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
+import { GetObjectCommand, NoSuchKey, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
 import { config, isLocal } from './config.ts'
 import type { Account, ApiKey, Billing, Discount, Order, Product, Tenant } from './types.ts'
 
@@ -7,15 +8,17 @@ import type { Account, ApiKey, Billing, Discount, Order, Product, Tenant } from 
 // so every read of tenant data is a key lookup scoped by the tenant that the caller resolved.
 export const HASH_INDEX = 'byHash'
 
+const localCredentials = isLocal && { credentials: { accessKeyId: 'local', secretAccessKey: 'local' } }
 const ddb = DynamoDBDocumentClient.from(
-  new DynamoDBClient({
-    region: config.region,
-    endpoint: config.dynamoEndpoint,
-    ...(isLocal && { credentials: { accessKeyId: 'local', secretAccessKey: 'local' } }),
-  }),
+  new DynamoDBClient({ region: config.region, endpoint: config.dynamoEndpoint, ...localCredentials }),
   { marshallOptions: { removeUndefinedValues: true } },
 )
 const TableName = config.tableName
+
+const s3 = new S3Client({ region: config.region, endpoint: config.s3Endpoint, forcePathStyle: isLocal, ...localCredentials })
+const Bucket = config.bucketName
+export const UPLOADS_PREFIX = 'images/'
+const imageKey = (tenantId: string, id: string) => `${UPLOADS_PREFIX}${tenantId}/${id}.webp`
 
 const tenantPk = (tenantId: string) => `T#${tenantId}`
 const strip = <T>(item: Record<string, unknown> | undefined) => {
@@ -111,22 +114,27 @@ export const store = {
     await ddb.send(new DeleteCommand({ TableName, Key: { PK: tenantPk(tenantId), SK: `PRODUCT#${id}` } }))
   },
   putImage: async (tenantId: string, id: string, bytes: Uint8Array) => {
-    await ddb.send(new PutCommand({ TableName, Item: { PK: tenantPk(tenantId), SK: `IMAGE#${id}`, id, createdAt: new Date().toISOString(), bytes } }))
-  },
-  getImageBytes: async (tenantId: string, id: string) =>
-    (await get<{ bytes: Uint8Array }>(tenantPk(tenantId), `IMAGE#${id}`))?.bytes,
-  // Projection keeps the image bytes out of list reads.
-  listImageIds: async (tenantId: string) => {
-    const res = await ddb.send(
-      new QueryCommand({
-        TableName,
-        KeyConditionExpression: 'PK = :pk AND begins_with(SK, :sk)',
-        ExpressionAttributeValues: { ':pk': tenantPk(tenantId), ':sk': 'IMAGE#' },
-        ProjectionExpression: 'id, createdAt',
+    await s3.send(
+      new PutObjectCommand({
+        Bucket,
+        Key: imageKey(tenantId, id),
+        Body: bytes,
+        ContentType: 'image/webp',
+        CacheControl: 'public, max-age=31536000, immutable',
       }),
     )
-    return (res.Items ?? []).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).map((i) => String(i.id))
+    await ddb.send(new PutCommand({ TableName, Item: { PK: tenantPk(tenantId), SK: `IMAGE#${id}`, id, createdAt: new Date().toISOString() } }))
   },
+  getImageBytes: async (tenantId: string, id: string) => {
+    try {
+      return await (await s3.send(new GetObjectCommand({ Bucket, Key: imageKey(tenantId, id) }))).Body!.transformToByteArray()
+    } catch (err) {
+      if (err instanceof NoSuchKey) return undefined
+      throw err
+    }
+  },
+  listImageIds: async (tenantId: string) =>
+    (await query<{ id: string; createdAt: string }>(tenantPk(tenantId), 'IMAGE#')).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((i) => i.id),
   // One transaction, so no merchant gets an order unless every item across all merchants is in stock.
   // The code redeems in the same transaction, so a single-use code cannot be spent twice by racing checkouts.
   placeOrder: async (orders: Order[], discount?: Discount) => {
@@ -187,4 +195,4 @@ export const store = {
   },
 }
 
-export { ddb }
+export { ddb, s3 }

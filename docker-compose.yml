@@ -4,3 +4,7 @@ services:
     command: -jar DynamoDBLocal.jar -sharedDb -inMemory
     ports:
       - 127.0.0.1:8000:8000
+  s3:
+    image: motoserver/moto
+    ports:
+      - 127.0.0.1:9000:5000

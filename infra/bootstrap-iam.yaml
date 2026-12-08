@@ -89,6 +89,10 @@ Resources:
             Resource:
               - !Sub arn:aws:dynamodb:${AppRegion}:${AWS::AccountId}:table/blamfshop
               - !Sub arn:aws:dynamodb:${AppRegion}:${AWS::AccountId}:table/blamfshop/index/*
+          - Sid: Uploads
+            Effect: Allow
+            Action: [s3:GetObject, s3:PutObject]
+            Resource: !Sub arn:aws:s3:::blamfshop-images-${AWS::AccountId}-${AppRegion}/images/*
           - Sid: ChatProfile
             Effect: Allow
             Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
@@ -189,6 +193,10 @@ Resources:
             Resource:
               - !Sub arn:aws:dynamodb:${AppRegion}:${AWS::AccountId}:table/blamfshop
               - !Sub arn:aws:dynamodb:${AppRegion}:${AWS::AccountId}:table/blamfshop/index/*
+          - Sid: ImagesBucket
+            Effect: Allow
+            Action: [s3:CreateBucket, s3:DeleteBucket, s3:DeleteBucketPolicy, s3:PutBucket*, s3:GetBucket*, s3:Get*Configuration, s3:PutEncryptionConfiguration, s3:ListBucket]
+            Resource: !Sub arn:aws:s3:::blamfshop-images-${AWS::AccountId}-${AppRegion}
           - Sid: LogGroup
             Effect: Allow
             Action: [logs:CreateLogGroup, logs:DeleteLogGroup, logs:PutRetentionPolicy, logs:DeleteRetentionPolicy, logs:TagResource, logs:UntagResource, logs:ListTagsForResource]
@@ -236,6 +244,11 @@ Resources:
               - cloudfront:DeleteOriginAccessControl
               - cloudfront:GetCachePolicy
               - cloudfront:GetOriginRequestPolicy
+              - cloudfront:CreateResponseHeadersPolicy
+              - cloudfront:UpdateResponseHeadersPolicy
+              - cloudfront:DeleteResponseHeadersPolicy
+              - cloudfront:GetResponseHeadersPolicy
+              - cloudfront:GetResponseHeadersPolicyConfig
             Resource: '*'
           - Sid: Budget
             Effect: Allow
