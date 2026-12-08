@@ -55,7 +55,7 @@ bun run reset --confirm blamfshop
 
 The seed data lives in `src/seed-data.ts`. Seeded merchants are `slumpa`, `wonkhem` and `fotterhus`; `backoffice` operates all merchants.
 
-Deployed passwords are saved in the ignored `.env.workshop` file. Reset preserves existing passwords and generates 16-character alphanumeric passwords for missing values. Open the file locally to read them; never commit it. Local accounts all use `abc123`.
+Passwords are saved in the ignored `.env.workshop` file, and local runs use the same file. Reset preserves existing passwords and generates 16-character alphanumeric passwords for missing values. Open the file locally to read them; never commit it.
 
 If a data reset is not enough, recreate the app stack while keeping the edge:
 

@@ -4,18 +4,19 @@ import { loadSeedData, recreateLocalBucket, recreateLocalTable } from '../script
 import app from './app.tsx'
 import { store } from './store.ts'
 import { UPLOAD } from './images.ts'
-import { products, seedProductId } from './seed-data.ts'
+import { accounts, products, seedProductId } from './seed-data.ts'
 
 const KLOMPA = seedProductId('slumpa', 'klompa')
 const SKVALP = seedProductId('wonkhem', 'skvalp')
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 const origin = 'http://localhost'
+const PASSWORD = 'test-password'
 
 beforeAll(async () => {
   await recreateLocalTable()
   await recreateLocalBucket()
-  await loadSeedData()
+  await loadSeedData(Object.fromEntries(accounts.map((a) => [a.username, PASSWORD])))
 })
 
 const form = (fields: Record<string, string | string[]>) => {
@@ -24,7 +25,7 @@ const form = (fields: Record<string, string | string[]>) => {
   return body
 }
 
-async function login(username: string, password = 'abc123') {
+async function login(username: string, password = PASSWORD) {
   const res = await app.request('/login', { method: 'POST', body: form({ username, password }), headers: { origin } })
   const cookie = res.headers.get('set-cookie')?.split(';')[0]
   return { res, cookie: cookie ?? '' }
@@ -85,7 +86,7 @@ describe('login', () => {
   })
 
   test('cross-origin login post is rejected', async () => {
-    const res = await app.request('/login', { method: 'POST', body: form({ username: 'slumpa', password: 'abc123' }), headers: { origin: 'https://evil.example' } })
+    const res = await app.request('/login', { method: 'POST', body: form({ username: 'slumpa', password: PASSWORD }), headers: { origin: 'https://evil.example' } })
     expect(res.status).toBe(403)
   })
 })

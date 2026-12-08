@@ -25,12 +25,10 @@ export const accounts: SeedAccount[] = [
   { username: 'backoffice', role: 'backoffice' },
 ]
 
-const LOCAL_PASSWORD = 'abc123'
 const MIN_PASSWORD = 8
 const MAX_PASSWORD = 128
 
-export function seedPasswords(local: boolean, raw: string | undefined, generateMissing = false): Record<string, string> {
-  if (local) return Object.fromEntries(accounts.map((a) => [a.username, LOCAL_PASSWORD]))
+export function seedPasswords(raw: string | undefined, generateMissing = false): Record<string, string> {
   const usernames = accounts.map((a) => a.username).join(', ')
   if (!raw && !generateMissing) throw new Error(`SEED_PASSWORDS is not set; provide a JSON object with a password for each of: ${usernames}`)
   let parsed: unknown

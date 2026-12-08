@@ -9,22 +9,18 @@ const usernames = ['slumpa', 'wonkhem', 'fotterhus', 'backoffice']
 const valid = Object.fromEntries(usernames.map((u) => [u, `${u}-workshop-pw`]))
 
 describe('seedPasswords', () => {
-  test('local uses abc123 for every seeded account', () => {
+  test('uses the supplied per-account passwords', () => {
     expect(accounts.map((a) => a.username)).toEqual(usernames)
-    expect(seedPasswords(true, undefined)).toEqual(Object.fromEntries(usernames.map((u) => [u, 'abc123'])))
+    expect(seedPasswords(JSON.stringify(valid))).toEqual(valid)
   })
 
-  test('non-local uses the supplied per-account passwords', () => {
-    expect(seedPasswords(false, JSON.stringify(valid))).toEqual(valid)
-  })
-
-  test('non-local rejects missing, malformed and short passwords without echoing them', () => {
-    expect(() => seedPasswords(false, undefined)).toThrow('SEED_PASSWORDS is not set')
-    expect(() => seedPasswords(false, '{nope')).toThrow('not valid JSON')
-    expect(() => seedPasswords(false, '["x"]')).toThrow('must be a JSON object')
-    expect(() => seedPasswords(false, JSON.stringify({ ...valid, backoffice: undefined }))).toThrow('for: backoffice')
-    expect(() => seedPasswords(false, JSON.stringify({ ...valid, wonkhem: 'abc123', fotterhus: 42 }))).toThrow('for: wonkhem, fotterhus')
-    expect(() => seedPasswords(false, JSON.stringify({ ...valid, slumpa: 'abc123' }))).toThrow(/^(?!.*abc123)/s)
+  test('rejects missing, malformed and short passwords without echoing them', () => {
+    expect(() => seedPasswords(undefined)).toThrow('SEED_PASSWORDS is not set')
+    expect(() => seedPasswords('{nope')).toThrow('not valid JSON')
+    expect(() => seedPasswords('["x"]')).toThrow('must be a JSON object')
+    expect(() => seedPasswords(JSON.stringify({ ...valid, backoffice: undefined }))).toThrow('for: backoffice')
+    expect(() => seedPasswords(JSON.stringify({ ...valid, wonkhem: 'abc123', fotterhus: 42 }))).toThrow('for: wonkhem, fotterhus')
+    expect(() => seedPasswords(JSON.stringify({ ...valid, slumpa: 'abc123' }))).toThrow(/^(?!.*abc123)/s)
   })
 })
 
@@ -65,7 +61,7 @@ describe('non-local reset', () => {
     const second = await workshopPasswords();
     if (JSON.stringify(first) !== JSON.stringify(second)) throw new Error('passwords changed');
   `]
-  const readPasswords = (file: string) => seedPasswords(false, parseEnv(readFileSync(file, 'utf8')).SEED_PASSWORDS)
+  const readPasswords = (file: string) => seedPasswords(parseEnv(readFileSync(file, 'utf8')).SEED_PASSWORDS)
 
   test('generates and persists missing passwords without rotating them', () => {
     const { res, file } = run(passwordArgs)

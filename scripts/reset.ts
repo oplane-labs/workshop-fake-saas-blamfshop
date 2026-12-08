@@ -20,7 +20,7 @@ async function deployedBucket() {
 export async function workshopPasswords() {
   const file = Bun.file('.env.workshop')
   const saved = await file.exists() ? parseEnv(await file.text()).SEED_PASSWORDS : undefined
-  const passwords = seedPasswords(false, process.env.SEED_PASSWORDS ?? saved, true)
+  const passwords = seedPasswords(process.env.SEED_PASSWORDS ?? saved, true)
   const raw = JSON.stringify(passwords)
   if (raw !== saved) await writeFile('.env.workshop', `SEED_PASSWORDS='${raw}'\n`, { mode: 0o600 })
   return passwords
@@ -70,7 +70,7 @@ async function wipeUploads(Bucket: string) {
   return deleted
 }
 
-export async function loadSeedData(passwords = seedPasswords(isLocal, process.env.SEED_PASSWORDS)) {
+export async function loadSeedData(passwords = seedPasswords(process.env.SEED_PASSWORDS)) {
   const withHashes = await Promise.all(accounts.map(async (a) => ({ ...a, passwordHash: await hashPassword(passwords[a.username]) })))
   const items = [...withHashes.map(accountItem), ...tenants.map(tenantItem), ...products.map(productItem), ...orders.map(orderItem), ...discounts.map(discountItem)]
   await batchWrite(items.map((Item) => ({ PutRequest: { Item } })))
@@ -110,7 +110,7 @@ if (import.meta.main) {
       process.exit(1)
     }
   }
-  const passwords = isLocal ? seedPasswords(true, process.env.SEED_PASSWORDS) : await workshopPasswords()
+  const passwords = await workshopPasswords()
   if (isLocal) {
     await recreateLocalTable()
     await recreateLocalBucket()
