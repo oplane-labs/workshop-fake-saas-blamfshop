@@ -46,7 +46,7 @@ export const signup = new Hono()
     if (errors.length || !isPlan(values.plan)) return c.html(<SignupPage values={values} errors={errors} />, 400)
 
     const created = await store.createShop(
-      { id: values.shopId, name: values.shopName, tagline: values.tagline || 'A brand new shop on Blämfshöp.' },
+      { id: values.shopId, name: values.shopName, tagline: values.tagline || 'A brand new shop on Blämfshöp.', owner: values.shopId },
       { username: values.shopId, role: 'merchant', tenantId: values.shopId, passwordHash: await hashPassword(password) },
       { tenantId: values.shopId, plan: values.plan, cardBrand: cardBrand(cardNumber), cardLast4: cardNumber.slice(-4), email: values.email, createdAt: new Date().toISOString() },
     )

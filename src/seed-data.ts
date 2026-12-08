@@ -13,9 +13,9 @@ export function seedProductId(tenantId: string, key: string) {
 }
 
 export const tenants: Tenant[] = [
-  { id: 'slumpa', name: 'Slümpa Seating', tagline: 'Seats that gave up, so you don’t have to.' },
-  { id: 'wonkhem', name: 'Wonkhem Interiors', tagline: 'Nothing is level. Not even the prices.' },
-  { id: 'fotterhus', name: 'Fötterhus', tagline: 'Home goods that walk the extra mile.' },
+  { id: 'slumpa', name: 'Slümpa Seating', tagline: 'Seats that gave up, so you don’t have to.', owner: 'slumpa' },
+  { id: 'wonkhem', name: 'Wonkhem Interiors', tagline: 'Nothing is level. Not even the prices.', owner: 'wonkhem' },
+  { id: 'fotterhus', name: 'Fötterhus', tagline: 'Home goods that walk the extra mile.', owner: 'fotterhus' },
 ]
 
 type SeedAccount = { username: string } & ({ role: 'merchant'; tenantId: string } | { role: 'backoffice' })

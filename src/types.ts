@@ -4,6 +4,7 @@ export type Tenant = {
   id: string
   name: string
   tagline: string
+  owner: string
 }
 
 export type Account =
