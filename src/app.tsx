@@ -1,4 +1,6 @@
+import { randomBytes } from 'node:crypto'
 import { Hono } from 'hono'
+import { getSignedCookie, setSignedCookie } from 'hono/cookie'
 import { bodyLimit } from 'hono/body-limit'
 import { contextStorage } from 'hono/context-storage'
 import { csrf } from 'hono/csrf'
@@ -7,6 +9,7 @@ import { secureHeaders } from 'hono/secure-headers'
 import { requireApiKey, requireScope, type ApiEnv } from './apikeys.ts'
 import { readAccount } from './auth.ts'
 import { checkout } from './checkout.tsx'
+import { config, isLocal } from './config.ts'
 import { runChat, validateConversation } from './chat.ts'
 import { backoffice, login, merchant } from './console.tsx'
 import { signup } from './signup.tsx'
@@ -92,10 +95,22 @@ const app = new Hono()
     const body = await c.req.json().catch(() => null)
     const checked = validateConversation((body as { messages?: unknown })?.messages)
     if ('error' in checked) return c.json({ error: checked.error }, 400)
+    const cookieId = (await getSignedCookie(c, config.sessionSecret, 'blf_chat')) || randomBytes(16).toString('hex')
+    const allowed = await store.reserveChat(cookieId, Math.floor(Date.now() / 60_000))
+    if (!allowed) {
+      console.log(JSON.stringify({ chatEvent: 'limited' }))
+      return c.json({ error: 'Support chat is busy. Try again next minute.' }, 429)
+    }
+    await setSignedCookie(c, 'blf_chat', cookieId, config.sessionSecret, {
+      httpOnly: true, secure: !isLocal, sameSite: 'Lax', path: '/api/chat', maxAge: 8 * 60 * 60,
+    })
     const account = await readAccount(c)
     try {
-      return c.json({ reply: await runChat(checked.turns, account) })
+      const reply = await runChat(checked.turns, account)
+      console.log(JSON.stringify({ chatEvent: 'served' }))
+      return c.json({ reply })
     } catch (err) {
+      console.log(JSON.stringify({ chatEvent: 'error' }))
       console.error('chat error', err)
       return c.json({ error: 'Support chat is unavailable right now.' }, 502)
     }

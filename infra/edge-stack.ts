@@ -19,7 +19,7 @@ const rateLimit = (name: string, priority: number, limit: number, path?: string)
   statement: {
     rateBasedStatement: {
       limit,
-      evaluationWindowSec: 300,
+      evaluationWindowSec: 60,
       aggregateKeyType: 'IP',
       scopeDownStatement: path === undefined ? undefined : {
         byteMatchStatement: { fieldToMatch: { uriPath: {} }, positionalConstraint: 'STARTS_WITH', searchString: path, textTransformations: [{ priority: 0, type: 'NONE' }] },
@@ -62,7 +62,7 @@ export class EdgeStack extends Stack {
         },
         // Per IP, but a conference room often shares one public IP, so these act as room-wide limits.
         rateLimit('rate-all', 2, 1000),
-        rateLimit('rate-chat', 3, 60, '/api/chat'),
+        rateLimit('rate-chat', 3, 350, '/api/chat'),
       ],
     })
 

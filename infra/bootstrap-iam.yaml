@@ -188,6 +188,7 @@ Resources:
               - dynamodb:DescribeContinuousBackups
               - dynamodb:UpdateContinuousBackups
               - dynamodb:DescribeTimeToLive
+              - dynamodb:UpdateTimeToLive
               - dynamodb:DescribeContributorInsights
               - dynamodb:DescribeKinesisStreamingDestination
             Resource:
@@ -250,6 +251,10 @@ Resources:
               - cloudfront:GetResponseHeadersPolicy
               - cloudfront:GetResponseHeadersPolicyConfig
             Resource: '*'
+          - Sid: Dashboard
+            Effect: Allow
+            Action: [cloudwatch:PutDashboard, cloudwatch:DeleteDashboards, cloudwatch:GetDashboard]
+            Resource: !Sub arn:aws:cloudwatch::${AWS::AccountId}:dashboard/blamfshop-blomp
           - Sid: Budget
             Effect: Allow
             Action: [budgets:ModifyBudget, budgets:ViewBudget]

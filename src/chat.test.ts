@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import type { InvokableTool } from '@strands-agents/sdk'
+import { recreateLocalTable } from '../scripts/reset.ts'
 import { buildTools, CHAT, validateConversation } from './chat.ts'
 import { store } from './store.ts'
 import type { Account } from './types.ts'
@@ -29,6 +30,18 @@ describe('chat conversation guard', () => {
   test('caps number of user messages', () => {
     const many = Array.from({ length: CHAT.maxUserMessages + 1 }, () => user('hi'))
     expect('error' in validateConversation(many)).toBe(true)
+  })
+})
+
+describe('chat allowance', () => {
+  test('reserves at most five calls per cookie in a minute', async () => {
+    await recreateLocalTable()
+    const minute = Math.floor(Date.now() / 60_000)
+    const cookie = crypto.randomUUID()
+    const reservations = await Promise.all(Array.from({ length: 10 }, () => store.reserveChat(cookie, minute)))
+    expect(reservations.filter(Boolean)).toHaveLength(5)
+    expect(await store.reserveChat(cookie, minute + 1)).toBe(true)
+    expect(await store.reserveChat(crypto.randomUUID(), minute)).toBe(true)
   })
 })
 

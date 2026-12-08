@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import { CfnOutput, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib'
+import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib'
+import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch'
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb'
 import * as iam from 'aws-cdk-lib/aws-iam'
 import * as lambda from 'aws-cdk-lib/aws-lambda'
@@ -21,6 +22,7 @@ export class AppStack extends Stack {
       tableName: 'blamfshop',
       partitionKey: { name: 'PK', type: dynamodb.AttributeType.STRING },
       sortKey: { name: 'SK', type: dynamodb.AttributeType.STRING },
+      timeToLiveAttribute: 'expiresAt',
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
       maxReadRequestUnits: 2000,
       maxWriteRequestUnits: 1000,
@@ -51,6 +53,25 @@ export class AppStack extends Stack {
     const logGroupProps = { retention: logs.RetentionDays.ONE_WEEK, removalPolicy: RemovalPolicy.DESTROY }
     const logGroup = new logs.LogGroup(this, 'Logs', { logGroupName: '/blamfshop/web', ...logGroupProps })
     const localLogGroup = new logs.LogGroup(this, 'LocalLogs', { logGroupName: '/blamfshop/web.local', ...logGroupProps })
+
+    const dashboard = new cloudwatch.Dashboard(this, 'ChatDashboard', { dashboardName: 'blamfshop-blomp' })
+    dashboard.addWidgets(new cloudwatch.LogQueryWidget({
+      title: 'Blömp calls and tokens per minute',
+      logGroupNames: [logGroup.logGroupName],
+      view: cloudwatch.LogQueryVisualizationType.TABLE,
+      queryLines: [
+        'fields @timestamp, chatEvent, totalTokens',
+        'filter ispresent(chatEvent)',
+        'stats count(*) as events, sum(totalTokens) as tokens by bin(1m) as minute, chatEvent',
+        'sort minute desc',
+      ],
+      width: 24,
+    }))
+    dashboard.addWidgets(new cloudwatch.GraphWidget({
+      title: 'Chat WAF blocks per minute',
+      left: [new cloudwatch.Metric({ namespace: 'AWS/WAFV2', metricName: 'BlockedRequests', dimensionsMap: { WebACL: 'blamfshop', Rule: 'rate-chat', Region: 'Global' }, region: 'us-east-1', statistic: 'Sum', period: Duration.minutes(1) })],
+      width: 24,
+    }))
 
     const profileArn = `arn:aws:bedrock:${this.region}:${this.account}:inference-profile/${CHAT_PROFILE}`
     const role = new iam.Role(this, 'Runtime', {

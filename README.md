@@ -74,7 +74,7 @@ bun run reset --confirm blamfshop
 - `/merchant`: own products, orders and API keys.
 - `/backoffice`: merchant administration.
 
-Support chat uses the current login session.
+Support chat uses the current login session. Blömp allows up to five requests per signed browser cookie per minute and 350 requests across all cookies per minute. Clearing the cookie bypasses the browser limit, so these are abuse limits, not participant identities. The chat WAF rule allows approximately 350 requests per IP per minute; a conference room can share one IP. Monitor calls, rejected requests and reported token usage on the `blamfshop-blomp` CloudWatch dashboard in eu-north-1. WAF blocks appear there from us-east-1.
 
 ## API
 

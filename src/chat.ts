@@ -33,7 +33,7 @@ export function validateConversation(turns: unknown): { turns: ChatTurn[] } | { 
   return { turns: clean }
 }
 
-// Per execution environment; the endpoint caps environments at 2, so the hourly ceiling is twice this.
+// Per execution environment; this is a secondary guard, not the shared request limit.
 const MAX_TOKENS_PER_HOUR = 5_000_000
 let tokensThisHour = 0
 let windowStart = Date.now()
@@ -116,7 +116,9 @@ export async function runChat(turns: ChatTurn[], account: Account | undefined): 
   })
 
   const result = await agent.invoke(latest, { limits: { turns: CHAT.turns, outputTokens: CHAT.outputTokens } })
-  tokensThisHour += result.invocationContext?.usage.totalTokens ?? 0
+  const usage = result.invocationContext?.usage
+  tokensThisHour += usage?.totalTokens ?? 0
+  console.log(JSON.stringify({ chatEvent: 'tokens', totalTokens: usage?.totalTokens ?? 0 }))
   const text = result.lastMessage.content
     .filter((b) => b.type === 'textBlock')
     .map((b) => (b as { text: string }).text)

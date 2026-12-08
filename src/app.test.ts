@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, test } from 'bun:test'
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test'
 import sharp from 'sharp'
 import { loadSeedData, recreateLocalBucket, recreateLocalTable } from '../scripts/reset.ts'
 import app from './app.tsx'
@@ -55,6 +55,20 @@ test('seeded product IDs are unique, stable UUIDv5', () => {
 
 test('public pages render', async () => {
   for (const path of ['/', '/shops/fotterhus', '/login']) expect((await app.request(path)).status).toBe(200)
+})
+
+test('chat rejects requests after the shared allowance is spent', async () => {
+  const reserve = spyOn(store, 'reserveChat').mockResolvedValue(false)
+  try {
+    const res = await app.request('/api/chat', {
+      method: 'POST', headers: { origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ messages: [{ role: 'user', content: 'hello' }] }),
+    })
+    expect(res.status).toBe(429)
+    expect(reserve).toHaveBeenCalledTimes(1)
+  } finally {
+    reserve.mockRestore()
+  }
 })
 
 describe('login', () => {

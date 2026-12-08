@@ -77,6 +77,25 @@ export const discountItem = (d: Discount) => ({ PK: 'DISCOUNT', SK: d.code, ...d
 const keyItem = (k: ApiKey) => ({ PK: tenantPk(k.tenantId), SK: `KEY#${k.id}`, ...k })
 
 export const store = {
+  reserveChat: async (cookieId: string, minute: number) => {
+    const increment = (SK: string, limit: number) => ({
+      Update: {
+        TableName,
+        Key: { PK: 'CHAT', SK },
+        UpdateExpression: 'SET #count = if_not_exists(#count, :zero) + :one, expiresAt = :expiresAt',
+        ConditionExpression: 'attribute_not_exists(#count) OR #count < :limit',
+        ExpressionAttributeNames: { '#count': 'count' },
+        ExpressionAttributeValues: { ':zero': 0, ':one': 1, ':limit': limit, ':expiresAt': (minute + 2) * 60 },
+      },
+    })
+    try {
+      await ddb.send(new TransactWriteCommand({ TransactItems: [increment(`MINUTE#${minute}`, 350), increment(`COOKIE#${minute}#${cookieId}`, 5)] }))
+      return true
+    } catch (err) {
+      if (err instanceof TransactionCanceledException && err.CancellationReasons?.some((reason) => reason.Code === 'ConditionalCheckFailed')) return false
+      throw err
+    }
+  },
   getAccount: (username: string) => get<Account>('ACCOUNT', username),
   // One transaction, so a taken shop ID or username never leaves a half-created shop behind.
   createShop: async (tenant: Tenant, account: Account, billing: Billing) => {
