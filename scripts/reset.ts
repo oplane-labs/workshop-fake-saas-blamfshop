@@ -3,13 +3,19 @@ import { parseEnv } from 'node:util'
 import { CreateTableCommand, DeleteTableCommand, ResourceNotFoundException, waitUntilTableExists } from '@aws-sdk/client-dynamodb'
 import { BatchWriteCommand, ScanCommand, type BatchWriteCommandInput, type BatchWriteCommandOutput } from '@aws-sdk/lib-dynamodb'
 import { BucketAlreadyOwnedByYou, CreateBucketCommand, DeleteObjectsCommand, paginateListObjectsV2, type BucketLocationConstraint } from '@aws-sdk/client-s3'
+import { GetCallerIdentityCommand, STSClient } from '@aws-sdk/client-sts'
 import { config, isLocal } from '../src/config.ts'
 import { hashPassword } from '../src/auth.ts'
 import { accounts, discounts, orders, products, seedPasswords, tenants } from '../src/seed-data.ts'
 import { accountItem, ddb, discountItem, HASH_INDEX, orderItem, productItem, s3, tenantItem, UPLOADS_PREFIX } from '../src/store.ts'
 
 const TableName = config.tableName
-const Bucket = config.bucketName
+
+async function deployedBucket() {
+  if (process.env.BUCKET_NAME) return process.env.BUCKET_NAME
+  const { Account } = await new STSClient({ region: config.region }).send(new GetCallerIdentityCommand({}))
+  return `blamfshop-images-${Account}-${config.region}`
+}
 
 export async function workshopPasswords() {
   const file = Bun.file('.env.workshop')
@@ -47,13 +53,14 @@ export async function recreateLocalTable() {
 
 export async function recreateLocalBucket() {
   if (!isLocal) throw new Error('refusing to recreate a non-local bucket')
+  const Bucket = config.bucketName
   await s3.send(new CreateBucketCommand({ Bucket, CreateBucketConfiguration: { LocationConstraint: config.region as BucketLocationConstraint } })).catch((err) => {
     if (!(err instanceof BucketAlreadyOwnedByYou)) throw err
   })
-  await wipeUploads()
+  await wipeUploads(Bucket)
 }
 
-async function wipeUploads() {
+async function wipeUploads(Bucket: string) {
   let deleted = 0
   for await (const page of paginateListObjectsV2({ client: s3 }, { Bucket, Prefix: UPLOADS_PREFIX })) {
     const Objects = (page.Contents ?? []).map(({ Key }) => ({ Key }))
@@ -108,8 +115,9 @@ if (import.meta.main) {
     await recreateLocalTable()
     await recreateLocalBucket()
   } else {
+    const Bucket = await deployedBucket()
     console.log(`deleted ${await wipeTable()} items from ${TableName}`)
-    console.log(`deleted ${await wipeUploads()} uploads from ${Bucket}`)
+    console.log(`deleted ${await wipeUploads(Bucket)} uploads from ${Bucket}`)
   }
   console.log(`reset ${TableName}: loaded ${await loadSeedData(passwords)} seed items`)
 }

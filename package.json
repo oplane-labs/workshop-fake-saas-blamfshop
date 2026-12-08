@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "db": "docker compose up -d",
-    "reset": "TABLE_NAME=blamfshop BUCKET_NAME=blamfshop-images-705229899662-eu-north-1 AWS_REGION=eu-north-1 bun scripts/reset.ts",
+    "reset": "TABLE_NAME=blamfshop AWS_REGION=eu-north-1 bun scripts/reset.ts",
     "reset:local": "APP_ENV=local bun scripts/reset.ts",
     "dev": "APP_ENV=local bun scripts/dev.ts",
     "build": "vite build",
@@ -26,6 +26,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@aws-sdk/client-sts": "^3.1167.0",
     "@hono/vite-dev-server": "^0.26.1",
     "@types/bun": "^1.4.4",
     "@types/node": "24",

@@ -16,7 +16,6 @@ const ddb = DynamoDBDocumentClient.from(
 const TableName = config.tableName
 
 const s3 = new S3Client({ region: config.region, endpoint: config.s3Endpoint, forcePathStyle: isLocal, ...localCredentials })
-const Bucket = config.bucketName
 export const UPLOADS_PREFIX = 'images/'
 const imageKey = (tenantId: string, id: string) => `${UPLOADS_PREFIX}${tenantId}/${id}.webp`
 
@@ -116,7 +115,7 @@ export const store = {
   putImage: async (tenantId: string, id: string, bytes: Uint8Array) => {
     await s3.send(
       new PutObjectCommand({
-        Bucket,
+        Bucket: config.bucketName,
         Key: imageKey(tenantId, id),
         Body: bytes,
         ContentType: 'image/webp',
@@ -127,7 +126,7 @@ export const store = {
   },
   getImageBytes: async (tenantId: string, id: string) => {
     try {
-      return await (await s3.send(new GetObjectCommand({ Bucket, Key: imageKey(tenantId, id) }))).Body!.transformToByteArray()
+      return await (await s3.send(new GetObjectCommand({ Bucket: config.bucketName, Key: imageKey(tenantId, id) }))).Body!.transformToByteArray()
     } catch (err) {
       if (err instanceof NoSuchKey) return undefined
       throw err

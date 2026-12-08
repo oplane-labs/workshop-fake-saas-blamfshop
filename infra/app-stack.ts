@@ -47,11 +47,10 @@ export class AppStack extends Stack {
       }),
     )
 
-    const logGroup = new logs.LogGroup(this, 'Logs', {
-      logGroupName: '/blamfshop/web',
-      retention: logs.RetentionDays.ONE_WEEK,
-      removalPolicy: RemovalPolicy.DESTROY,
-    })
+    // Environments write to the regional .local group; Lambda copies its events into the home group.
+    const logGroupProps = { retention: logs.RetentionDays.ONE_WEEK, removalPolicy: RemovalPolicy.DESTROY }
+    const logGroup = new logs.LogGroup(this, 'Logs', { logGroupName: '/blamfshop/web', ...logGroupProps })
+    const localLogGroup = new logs.LogGroup(this, 'LocalLogs', { logGroupName: '/blamfshop/web.local', ...logGroupProps })
 
     const profileArn = `arn:aws:bedrock:${this.region}:${this.account}:inference-profile/${CHAT_PROFILE}`
     const role = new iam.Role(this, 'Runtime', {
@@ -79,7 +78,7 @@ export class AppStack extends Stack {
             }),
             new iam.PolicyStatement({
               actions: ['logs:CreateLogStream', 'logs:PutLogEvents'],
-              resources: [`${logGroup.logGroupArn}`, `${logGroup.logGroupArn}:*`],
+              resources: [logGroup.logGroupArn, localLogGroup.logGroupArn],
             }),
           ],
         }),

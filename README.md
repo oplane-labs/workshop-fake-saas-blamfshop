@@ -60,7 +60,7 @@ Deployed passwords are saved in the ignored `.env.workshop` file. Reset preserve
 If a data reset is not enough, recreate the app stack while keeping the edge:
 
 ```sh
-aws s3 rm s3://blamfshop-images-705229899662-eu-north-1 --recursive
+aws s3 rm "s3://blamfshop-images-$(aws sts get-caller-identity --query Account --output text)-eu-north-1" --recursive
 bun run cdk destroy BlamfshopApp
 bun run deploy
 bun run reset --confirm blamfshop
