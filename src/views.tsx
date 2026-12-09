@@ -169,7 +169,7 @@ const Layout = ({ title, children }: { title: string; children: Child }) => (
       <header class="top">
         <div class="banner">
           <p>Thanks for joining us at Black Hat 2026! Visit <a href="https://www.oplane.com">oplane.com</a> to see how we can help you build software at scale, securely.</p>
-          <p>Want to do the workshop? Reach out to someone at Oplane for a username and password, then go to <a href="https://workshop.labs.oplane.com/">workshop.labs.oplane.com</a>.</p>
+          <p>Want to do the workshop? Reach out to someone at Oplane for a username and password, then go to <a href="https://workshop.labs.oplane.io/">workshop.labs.oplane.io</a>.</p>
         </div>
         <div class="wrap">
           <a class="logo" href="/"><span>B</span>lämfshöp</a>
