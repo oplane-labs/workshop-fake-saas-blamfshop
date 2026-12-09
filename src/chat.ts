@@ -100,7 +100,10 @@ function systemPrompt(account: Account | undefined): string {
   ].join(' ')
 }
 
+export const OFF_DUTY_REPLY = 'Blömp is off duty now that the workshop is over. Thanks for chatting!'
+
 export async function runChat(turns: ChatTurn[], account: Account | undefined): Promise<string> {
+  if (!config.chatBedrockEnabled) return OFF_DUTY_REPLY
   if (!withinTokenBudget()) return 'Support chat is busy right now. Please try again in a little while.'
 
   const history = turns.slice(0, -1).map((t) => ({ role: t.role, content: [{ text: t.content }] }))

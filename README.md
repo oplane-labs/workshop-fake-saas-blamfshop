@@ -74,7 +74,7 @@ bun run reset --confirm blamfshop
 - `/merchant`: own products, orders and API keys.
 - `/backoffice`: merchant administration.
 
-Support chat uses the current login session. Blömp has request limits. Operators can monitor chat activity on the `blamfshop-blomp` CloudWatch dashboard in eu-north-1.
+Support chat uses the current login session. Blömp has request limits. Blömp only calls Amazon Bedrock when `CHAT_BEDROCK_ENABLED=true`; otherwise it gives a fixed off-duty reply. Operators can monitor chat activity on the `blamfshop-blomp` CloudWatch dashboard in eu-north-1.
 
 ## API
 

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import type { InvokableTool } from '@strands-agents/sdk'
 import { recreateLocalTable } from '../scripts/reset.ts'
-import { buildTools, CHAT, validateConversation } from './chat.ts'
+import { buildTools, CHAT, OFF_DUTY_REPLY, runChat, validateConversation } from './chat.ts'
+import { config } from './config.ts'
 import { store } from './store.ts'
 import type { Account } from './types.ts'
 
@@ -31,6 +32,11 @@ describe('chat conversation guard', () => {
     const many = Array.from({ length: CHAT.maxUserMessages + 1 }, () => user('hi'))
     expect('error' in validateConversation(many)).toBe(true)
   })
+})
+
+test('chat answers off duty without Bedrock unless enabled', async () => {
+  expect(config.chatBedrockEnabled).toBe(false)
+  expect(await runChat([{ role: 'user', content: 'hi' }], undefined)).toBe(OFF_DUTY_REPLY)
 })
 
 describe('chat allowance', () => {

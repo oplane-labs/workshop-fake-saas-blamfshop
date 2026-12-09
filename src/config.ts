@@ -7,6 +7,7 @@ export const config = {
   s3Endpoint: isLocal ? (process.env.S3_ENDPOINT ?? 'http://127.0.0.1:9000') : undefined,
   region: process.env.AWS_REGION ?? 'eu-north-1',
   chatModelId: process.env.CHAT_MODEL_ID ?? 'eu.anthropic.claude-haiku-4-5-20251001-v1:0',
+  chatBedrockEnabled: process.env.CHAT_BEDROCK_ENABLED === 'true',
   // Lazy so reset can resolve the deployed bucket itself and needs no session secret.
   get bucketName() {
     return process.env.BUCKET_NAME ?? (isLocal ? 'mock-saas' : required('BUCKET_NAME'))

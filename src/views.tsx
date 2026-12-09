@@ -19,6 +19,8 @@ a { color: inherit; }
 code, .mono { font-family: 'IBM Plex Mono', ui-monospace, monospace; }
 .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
 header.top { border-bottom: 1px solid var(--line); position: sticky; top: 0; background: #fffffff2; backdrop-filter: blur(6px); z-index: 1; }
+.banner { background: #000; color: #fff; text-align: center; font-size: 14px; padding: 8px 24px; }
+.banner a { color: #fff; font-weight: 600; }
 header.top .wrap { display: flex; align-items: center; gap: 28px; height: 64px; }
 .logo { font-weight: 700; font-size: 22px; letter-spacing: -.02em; text-decoration: none; }
 .logo span { background: var(--accent); color: var(--accent-ink); padding: 0 6px; border-radius: 4px; margin-right: 2px; }
@@ -164,6 +166,9 @@ const Layout = ({ title, children }: { title: string; children: Child }) => (
     </head>
     <body>
       <header class="top">
+        <div class="banner">
+          Thanks for joining us at Black Hat 2026! Visit <a href="https://www.oplane.com">oplane.com</a> to see how we can help you build software at scale, securely.
+        </div>
         <div class="wrap">
           <a class="logo" href="/"><span>B</span>lämfshöp</a>
           <nav style="display:flex;gap:24px;flex:1">
